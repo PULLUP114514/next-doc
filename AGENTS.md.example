@@ -1,0 +1,53 @@
+# 开发阶段
+
+- eprv 处于开发早期阶段，不需要考虑任何旧版本、旧固件或旧程序的兼容问题。
+
+# 开发文档
+
+- 从 [开发手册](docs/README.md) 开始。跨包架构、包职责、启动链路、接口、构建部署和硬件适用范围统一维护在工作区根目录的 `docs/`。
+- 修改这些行为时，在同一次改动中更新对应主题。实现方向变化时直接改写原章节，删除失效命令、旧路径和废弃方案；整篇失效时删除该页并清理指向它的链接。新增主题同时更新手册目录。
+- 参考资料从 [参考文件](docs/references/README.md) 进入。优先链接维护中的源码、配置和原始规格。
+- Git 中可以维护设备规格、操作说明、可重复运行的测试代码和方法。实机测试记录、调试日志、测量结果、抓包、现场截图、设备标识和个人工作区绝对路径只保存在仓库外。提交、推送前检查暂存内容、提交说明和待推送历史，示例使用仓库相对路径或可配置变量。
+- 使用中文回复。用 `apply_patch` 新建或修改文本文件；失败时说明原因。注释只解释不明显的设计理由。
+
+# 界面文案与用户手册
+
+- 新增或修改通行证、手机端、网页端的界面文案或用户手册时，必须先对照[界面用语词库](docs/terminology.md)。同一概念沿用词库中的表述，操作指引须注明操作端，并按该端实际菜单名称和层级写全路径。
+- 新增表述时，必须在同一次改动中将用语和适用场景补入词库。用语变更、菜单改名或移动时，同步更新词库，清理失效表述和旧路径，并核对、修正各端提示、用户手册和界面测试中的相关引用。
+
+# 上板
+
+构建目录是工作区下的 `buildroot-next/`。包的本地源码由
+`local.mk` 指定，USB 同步范围由 `package/epntool/epntool.py` 的 `SYNC_APPS`
+指定。改完支持同步的用户态包后，在构建目录载入 host 环境：
+
+```sh
+cd buildroot-next
+. output/host/environment-setup
+epntool sync-apps --dry-run
+epntool sync-apps
+epntool sync-apps --only epass_applications
+epntool sync-apps --only quick_start
+```
+
+`sync-apps` 自己调 `make <pkg>-rebuild` 时会清掉 `environment-setup` 留下的
+交叉编译变量，不必先开一个没 source 过的 shell。BMC/touch 不在此命令里。
+
+需要单独传文件时仍用 `epntool usb`（参数原样交给 `usbaiohost`）：
+
+```sh
+epntool usb devinfo
+epntool usb cp -r output/target/app/quick_start /app/
+epntool usb put --perm 0755 output/target/app/quick_start/quick_start /app/quick_start/quick_start
+epntool usb exec ls -l /app/quick_start/quick_start
+```
+
+`exec` 后面不要加 `--`。参数会被拼进 `sh -c`，设备上的 busybox sh 会把 `--` 当成非法选项。
+
+设备上的应用目录是 `/app/<应用名>/`。目录用 `cp -r`，目标写成 `/app/` 时会落成
+`/app/<源目录名>`。单个文件用 `put 本地路径 设备路径`。上传不会重启正在跑的程序，
+要让新二进制生效就退出再进，或 `exec` 里把对应进程停掉后重开。
+
+用户要求上板测试或刷写时，已授权必要的烧录、复位与验证。先核对物理端口、
+机型和设备模式，重新枚举后再识别。禁止用串口 RTS/DTR 控制复位或启动。
+不默认备份旧固件、实现回退或附加 `--wipe`、`--scrub`。

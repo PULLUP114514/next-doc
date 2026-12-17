@@ -1,0 +1,64 @@
+# 从上电到主界面
+
+ePass Next（srgncity）正常上电依次运行 **D1s BootROM → srgnboot → OpenSBI → Linux → /preinit → BusyBox init → 主程序**。ESP32-C3 上的 BMC 提供首级镜像。USB DFU 和无线 OTA 都由同一份 srgnboot 执行。构建版本由 [epass_next_defconfig](../buildroot-next/configs/epass_next_defconfig) 指定，当前为 Linux 7.3.9、OpenSBI 1.9。镜像脚本使用 Buildroot 传入的内核源码目录编译板级设备树并校验 CH32 协议头。
+
+## 从哪个存储器启动
+
+1. BMC 在 D1s 的 SPI0 上模拟启动 NAND，BootROM 从中读取 eGON 镜像到 SRAM。镜像中的 `srgnboot.bin` 由 Buildroot 构建，并在编译 BMC 应用时嵌入。改了首级后，要重建 `srgnboot` 和 `epass-bmc-firmware` 并更新 BMC，设备下次上电才会使用新代码。[BMC 打包依赖](../buildroot-next/package/epass-bmc-firmware/epass-bmc-firmware.mk) · [首级入口](../srgnboot/main.c)
+2. BMC 将固件平台和 NVS 中的型号写入 eGON 首页，BootROM 随首级一起读入 SRAM。srgnboot 初始化 DDR，检查 BMC 维护请求，根据固定的 srgncity 配置点亮 BOE 面板，从 SPI1 读取物理 NAND 上的载荷。直接由 FEL 注入时使用通用型号 `ArkEPassNext`。
+3. 首级点屏，从 `boot` 分区头部读取 `dtbs.itb`，加载唯一节点 `fdt-srgncity` 并核对根属性 `srgn,platform`。面板参数在构建时合入设备树。完成启动画面交接处理后，首级将实际型号写入设备树根节点的 `model`。CH32 在读取设备树之前由 srgnboot 根据首级内的版本及摘要，按需从 BMC 经 SPI0 获取并更新。随后从 `opensbi` 分区装入 OpenSBI，从 `boot` 分区内偏移 1 MiB 处读取内核 FIT，将 Linux 解压到 `0x40200000`。首级把设备树及下一阶段入口交给 OpenSBI，由它进入 Linux。已点亮的屏幕通过设备树交接，到原生 DRM 图层就绪时切换。[设备树打包](../buildroot-next/board/rhodesisland/epass-next/scripts/mkdt.sh) · [首级与显示交接](../srgnboot/README.md)
+4. 正常启动的内核参数来自平台设备树的 `/chosen/bootargs`。内核按 `ubi.mtd` 顺序附接 rootfs 和 data，以只读方式挂载 `ubi0:rootfs`，执行 `init=/preinit`。[正常启动的设备树](../buildroot-next/board/rhodesisland/epass-next/devicetree/linux/base/epass-next.dtsi)
+
+## BMC 启动信息
+
+eGON 偏移 `0x78` 是标识 `BI01`，随后的小端 32 位长度为 768。从 `0x80` 开始存放 UTF-8 文本，每行一个 `key=value`，以 NUL 结束，余下补零。原始镜像将该区域置零。完整文本通过 `/chosen/srgn,bootinfo` 传给 Linux。启动使用 `platform=srgncity`、`model`、`verbose` 和可选的 `extracmd`。型号只参与显示。硬件型号和用户给设备取的别名独立。BMC 还提供 `bmc_ble_mac`、`bmc_sta_mac`、`bmc_chip`、`bmc_version`、`bmc_idf_version`。BLE MAC 对应管理器使用的设备身份。
+
+BMC 启动时生成一次配置和小端 32 位累加和。没有自定义图时，用基础镜像校验和加上配置累加和；有图时，同时计入 Logo 的已缓存累加和、头部长度变化和对齐后的 eGON 长度。BootROM 从同一次读取取得配置、Logo 和校验和。SPI0 模拟 NAND 的前六个虚拟副本提供带图首级，最后两个提供裸首级，供 ROM 在前面的副本无法通过校验时继续启动。Linux 的根文件系统参数随系统设备树更新，srgnboot 只追加 `extracmd`。[BMC 生成配置](../epass_bmc/main/bootinfo.c) · [Logo 合成](../epass_bmc/main/boot_logo.c)
+
+自定义 Logo 的 gzip 资产由 256 项小端 ARGB8888 调色板和 480×480 C8 索引组成。电脑端可用 `epntool logo encode --max-bytes` 指定离线预算，`logo set` 接收普通图片时使用设备回复的 `capacity`。编码器按实际 gzip 大小选取色数和采样分辨率，极紧的容量可退化成纯色。[命令和格式](../buildroot-next/package/epntool/README.md#开机-logo)
+
+在 Linux 上查看 `cat /proc/device-tree/chosen/srgn,bootinfo`。用 `epnbmc control 'bootinfo-set extracmd=loglevel=7'` 或 `epnbmc control 'bootinfo-set verbose=2'` 写入本机 BMC 的 NVS。用 `epnbmc control 'bootinfo-set verbose='` 恢复默认值 1。配置在 BMC 下次重新启动时生效，单独重启 D1s 会继续使用当前缓存。
+
+BOE 启动画面的 0 档只显示居中 Logo，缺图时显示 `ePASS next`。1 档依次显示 SoC efuse、触控 Chip ID 和 UID、BMC 参数、FIT 和跳转地址。2 档从 chip 行开始滚动，触控标识在读取完成后追加到日志，后续包含 OpenSBI 的平台、域和 HART 输出，以及内核控制台级别允许的 printk。日志可以覆盖中间的图，顶部品牌和底部进度条始终留在窗口以外。内核启用屏幕 console 时从 printk 缓冲回放早期消息，在原生 DRM 首个可见图层接管前停止写屏。
+
+srgnboot 通过 `/chosen/srgn,touch-signature` 将触控标识交给 Linux，内容为 8 位十六进制 Chip ID 和 24 位十六进制 UID 拼接成的字符串。每个寄存器按 8 位十六进制数输出。读取失败时省略该属性，开机继续。
+
+在板上打开主程序的「设置 → 启动选项」，可选择「仅显示 Logo」「标准信息」（默认）或「滚动日志」。左右滑动选择，轻触写入 BMC，长按取消。设置页同时标出本次开机实际使用的档位。关机再开机后应用新档位。
+
+## 根文件系统与用户数据
+
+[preinit](../buildroot-next/board/rhodesisland/epass-next/overlay/preinit) 在 `/overlay` 挂载 `ubi1:rootfs_data`。只有 UBI 正确挂接 data 且无已有卷时才创建新卷。已有卷挂载失败时保留数据并停止启动，由 BMC 接管救援。`/.factory_reset` 触发下一次启动的显式出厂清理，清除 NAND 上的设置、用户文件、包与隔离内容，不改 SD。
+
+[epass-layout](../buildroot-next/board/rhodesisland/epass-next/overlay/usr/sbin/epass-layout) 先核对新镜像中的 `/usr/lib/epass/rootfs-id`。内容变化时将上一组 upper 和 work 移入 `/overlay/system/retired`，启用新的 `/overlay/system/current/{upper,work}`。通过 `pivot_root` 保留只读根 `/rom`，再把持久目录分别挂到 `/root`、`/assets`、`/dispimg`、`/app`。软件包有独立的 NAND 和 FAT32 安装根。查看版本选择、调试覆盖和隔离内容导出方法见 [OTA 与软件包管理](ota-and-packages.md)。
+
+## init 怎样启动应用和服务
+
+- BusyBox 按 `inittab` 完成 `mount -a` 后立即执行 `S01app start`。脚本在后台运行主程序监督循环、干员资源监听和 BMC 时间同步；稍后 `rcS --started /etc/init.d/S01app` 继续其余启动项并跳过已经启动的 S01app。[inittab](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/inittab) · [S01app](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/init.d/S01app)
+- 监督循环在 `/root` 下工作。挂载 SD 后，`epass-packages boot` 生成目录及 `/run/epass-packages/live/` 下的选用入口。启动 `drm_app/app_720`，等待 DRM DSI connector，初始化干员目录。缺少 `/root/.epass/.quick_start_done` 时先运行 `quick_start/quick_start`，再进主界面。
+- 首次设置由 `quick_start` 在首帧提交成功后写 `boot_ready`，BMC 收到 `APP READY` 后停止本轮启动计时并清零连续失败计数。常规开机由主程序首帧完成后握手。BMC 自 D1s 启动起等 30 秒，连续 3 次未收到握手即进入齿轮救援。[首次设置握手](../epass_applications/applications/quick_start/src/main.c) · [BMC 超时处理](../epass_bmc/main/bmc_debug.c)
+- 主程序退出码由 S01app 解释。返回 0 结束监督，1 重挂 SD 后重启主程序，2 执行 `/tmp/appstart` 后重启，3 关机，5 执行 `srgn_config`，6 执行 `epass-remote-disp --wifi-managed`，接收器退出后重启主程序。其他退出码按崩溃处理，等待 2 秒后重启。[退出分派](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/init.d/S01app)
+- `S98epnfiles` 启动 Linux 侧文件服务。`S99usbaio` 独立监督 USB gadget，检测到 quick_start 或主程序后再等 3 秒才拉起 `usb_aio_handler`。因此从已看到主界面到主机 USB 枚举还有一段等待。[S98epnfiles](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/init.d/S98epnfiles) · [S99usbaio](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/init.d/S99usbaio)
+
+## 镜像与分区如何对应
+
+Buildroot 将可分发镜像写在 `buildroot-next/output/images/`。物理 NAND 标称 128 MiB，下列数值均为字节偏移。修改布局时需对照 [镜像拼装脚本](../buildroot-next/board/rhodesisland/epass-next/post-image.sh)、[Linux 分区表](../buildroot-next/board/rhodesisland/epass-next/devicetree/linux/base/epass-next.dtsi)、[首级刷写分区表](../srgnboot/flash.c) 和 [首级读盘逻辑](../srgnboot/payload.c)。
+
+- `0x0000000 boot0`，256 KiB 保留区。正常首级由 BMC 供给。
+- `0x0040000 opensbi`，1 MiB，写 `opensbi.itb`，其中封装 `fw_dynamic.bin`。
+- `0x0140000 boot`，10 MiB，写 `boot.itb`。前 1 MiB 是设备树 FIT 槽，其后是封装 gzip 内核的 `kernel.itb`。
+- `0x0b40000 rootfs`，28 MiB，写 `rootfs.ubi`，含一个 24 MiB 的 `rootfs` 卷。[UBI 卷定义](../buildroot-next/board/rhodesisland/epass-next/ubinize.cfg)
+- `0x2740000 data`，余下 88.75 MiB，首次启动创建 `rootfs_data`。常规系统更新保留该分区。
+
+## 更新哪一层
+
+逐步操作、首次刷写及回读示例见[刷写与回读指南](flashing.md)。
+
+[首级链接布局](../srgnboot/packed.ld)把 DDR 初始化和 gzip 解压器留在 SRAM。其余代码与数据压缩在同一份 `srgnboot.bin` 中，DDR 就绪后展开到 `0x43000000`，校验失败即停止。eGON 的首级区为 56 KiB，紧接 64 KiB 自定义 Logo 和 8 KiB 栈。BootROM 一次读入首级和 Logo，正常启动无需另取素材。
+
+[USB DFU](../srgnboot/dfu.c) 与 [SPI0 OTA](../srgnboot/ota.c) 共用[刷写逻辑](../srgnboot/flash.c)。首级先检查可用好块容量，按 128 KiB 擦写并回读，跳过坏块，写完 rootfs 后擦除分区内剩余好块。OpenSBI 先整包校验 FIT 再写入。维护复用正常启动的 C8 页眉和硬件信息，在[刷写进度画面](flashing.md#看板端刷写进度)的中央显示当前分区和进度，点屏失败仍可刷写。
+
+首次切换到直接刷写协议时，无线系统更新前须先单独更新 BMC 应用并重启。USB 从主机注入新首级，可以直接进行组合更新。
+
+- **USB 更新系统镜像**：`epntool flash --dry-run` 查看计划。系统阶段由 D1s 原生 FEL 装入 srgnboot，由它根据信箱进入 DFU 并写 SPI1 NAND。仅刷 NAND 时由 srgnboot 通知 BMC 正常启动，组合更新则直接接手预装的外设桥。操作前确认物理端口与型号，模式切换后重新核对。普通更新保留 data，清数据和全片擦除须明确选择。[USB 实现](../buildroot-next/flasher/flash.py) · [维护入口与 DFU 分区](../srgnboot/flash.c)
+- **无线系统 OTA**：在已运行的设备上可用 `epntool ota-wifi --via usb --ap` 通过 USB 建立 BMC 的 Wi-Fi 会话，再通过 HTTP 上传。BMC 复位 D1s，首级探测到维护请求后直接进入阶段 2，接收并写入选定分区。系统默认更新 boot 和 rootfs。Linux 运行时的文件传输与维护模式的 OTA 是两条独立链路。仅更新 BMC 应用走 ESP 自身的 OTA 槽，包含 srgnboot 和触控固件。[OTA 主机流程](../buildroot-next/flasher/ota.py) · [首级维护实现](../srgnboot/ota.c)
+- **核对写入结果**：重启并进入 APP USB 模式后，运行 `epntool verify --only boot rootfs`。工具按本地镜像的字节长度计算 SHA-256，并和设备对相应分区的读回摘要比较。功能验收还需观察实际启动、显示和目标应用行为。[校验实现](../buildroot-next/package/epntool/epntool_device.py)

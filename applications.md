@@ -1,0 +1,209 @@
+# Linux 用户态与应用开发
+
+[软件包管理器](ota-and-packages.md) 从 ROM、NAND、SD 和手动目录选择软件。主界面由 `/run/epass-packages/live/drm_app/app_720` 提供。独立应用使用目录快照中选定的完整入口。
+
+配网界面归主界面管理。应用使用公共库申请并释放 Wi-Fi，见[设备配网和飞行模式](connections.md#设备配网和飞行模式)。
+
+## 应用信息
+
+在 `applications/<id>/appconfig.json` 编辑应用名称、简介、版本、UUID、图标、入口、应用类型、可选兼容条件和文件关联。打包器生成包头及发布清单，设备根据 apk 数据库和实际应用目录重建运行清单，Android 从该清单读取已安装应用信息。应用列表和更新页使用 `app_ver` 显示版本，包管理器使用带修订号的版本判断更新。参考[视频播放器配置](../epass_applications/applications/video_player/appconfig.json)和[共享打包模块](../buildroot-next/package/epntool/epntool_pack.py)。使用独立 SDK 时见[应用制包与安装](ota-and-packages.md#用独立-sdk-制作应用包)。
+
+## 用 SDK 编写原生应用
+
+新项目可直接克隆 [epass-app-template](../epass-app-template/README.md)。在仓库根目录运行 `make init ID=myapp NAME="我的应用"` 生成独立 UUID 和入口，再载入 SDK 执行 `make package`、`make plan`、`make deploy`。包名和根目录由 ID 决定，应用文件来自 src 和可选的 assets。仓库外的 [哔哩哔哩客户端](../epass-bilibili/README.md) 演示工作线程、网络租约、TLS、封面、收藏和播放器交接。两个项目均独立制包，不属于系统预装清单。对外分发与上架官方源的要求见 [第三方应用发布与上架规范](app-publishing.md)。
+
+从 [Hello 示例](../epass_applications/examples/hello/main.c) 和[应用清单](../epass_applications/examples/hello/appconfig.json)开始。它显示中文、轻触计数、长按保存并退出。创建自己的应用时更换 UUID、目录名和入口。只需要示例目录和已重定位的 SDK。以下命令从示例目录运行，`SDK` 指向解压后的绝对路径。
+
+```bash
+. "$SDK/environment-setup"
+mkdir -p build/hello
+cp appconfig.json build/hello/
+"$CC" -O2 main.c -o build/hello/hello $(pkg-config --cflags --libs epass-app)
+epntool package pack build/hello --feed dist
+epntool package install hello --feed dist --scope app
+```
+
+[公共头文件](../epass_applications/applications/common/app/epass/app.h) 由 `#include <epass/app.h>` 引入。SDK 安装静态库 `libepass-app.a`，pkg-config 同时提供 LVGL、HAL 和 Jansson 的链接参数。改动静态库后需重新链接应用。
+
+| 需求 | 用法 |
+|---|---|
+| 普通前台界面 | 在主线程调用一次 `epass_run(argc, argv, &app)`。显示和输入就绪后调用 `on_create`，循环分发事件、执行 `on_tick` 和 LVGL 定时器。调用 `epass_exit()` 或收到 SIGINT、SIGTERM 后执行 `on_destroy`，随后释放显示资源。回调失败调用 `epass_fail()`，主函数返回非零。 |
+| 导航与触摸 | `on_event` 收到 `EPASS_UP/DOWN/CONFIRM/BACK`，对应上滑、下滑、轻触、长按。在 `on_tick` 调用 `epass_get_touch` 获取按下状态、0～1023 的位置和毫秒时长。`slider_only` 限定触摸条。自行读取 HAL 时设置 `manual_input`，此时公共库不消费事件，也不更新触摸快照。 |
+| 中文字体 | LVGL 回调中使用 `epass_font(px)`，字体由库缓存并释放。手动管理显示的应用仍可使用 `media_ui.h`。 |
+| 软件绘制 | 提供 `on_frame` 时使用 RGB565 双缓冲，跳过 LVGL 初始化。每次回调重画完整画面，`stride` 以字节计，像素指针只在本次回调内有效。已有游戏框架可用 `pkg-config --cflags --libs epass-game`。 |
+| 专用图层或循环 | 先调用 `epass_init`，再用 `epass_loop` 或检查 `epass_running()`，自行管理显示和输入。视频和首次向导保留独立图层，首次向导仍负责首帧后的 BMC 握手。 |
+| 文件与资源 | `epass_open_file()` 返回唯一的启动参数，未传入时返回 NULL。`epass_app_dir()` 从实际入口定位目录。`epass_resource(buf, sizeof(buf), "assets/icon.png")` 拼出资源路径，成功时返回 true。 |
+| 数据与缓存 | 首次使用时从入口旁的 appconfig.json 读取 UUID。`epass_data_dir()` 使用 `/root/.epass/apps/<uuid>/`，`epass_cache_dir()` 使用 `/tmp/epass/<uuid>/`。失败返回 NULL。通过 `epass_data_path` 拼接数据路径，或用 `epass_get_int/set_int`、`epass_get_string/set_string` 分文件读写设置。键为单个文件名，避免和自行管理的文件重名。 |
+
+阅读进度和书签、游戏成绩、音视频音量、终端字号和串口设置使用各自的 UUID 目录。旧路径的数据不会自动导入。更新应用时保持 UUID 不变。应用以 root 运行，目录划分不提供权限隔离。系统主题、配网信息和首次向导完成标记仍由系统共享。
+
+### 侧滑输入法 epass-ime
+
+[输入引擎](../epass_applications/applications/common/ime/engine.c)和 [LVGL 覆盖层](../epass_applications/applications/common/ime/overlay.c)由 `epass_applications` 安装到 SDK。用 `pkg-config --cflags --libs epass-app epass-ime` 链接。每个前台进程同时打开一个输入窗口。窗口覆盖默认显示的顶层，沿用宿主的 LVGL 刷新循环。自绘程序可用自己的帧缓冲创建 LVGL 显示，参考 [RGB565 示例](../epass_applications/applications/common/ime/test_overlay.c)。只实现 `on_frame` 时 SDK 不初始化 LVGL。
+
+触摸条从上到下分四区，对应屏幕上半部四行。轻触输入大字，从该行短滑输入箭头旁的内容。短滑回到起点取消。触点块沿右侧移动，进度条前 600 毫秒填满，后 600 毫秒换色。按住 300 毫秒后滑动即可选词，停在边缘连续滚动，松手上屏。没有预编辑拼音时同一手势选择标点、空格或更多符号。保持静止 1.2 秒进入功能页，子页长按返回。
+
+| 起点 | 上滑 | 点按 | 下滑 |
+|---|---|---|---|
+| 1 | — | ABC | DEF |
+| 2 | 首选或空格，英文切大小写 | GHI | JKL |
+| 3 | PQRS | MNO | 退格 |
+| 4 | WXYZ | TUV | — |
+
+中文用九键编码，支持单音节全拼和内置词组的全拼、简拼。输入「明日方舟」依次点 3、上滑 3、下滑 1、上滑 4，再上滑 2。英文先选组再点字母。功能页点 1、2、3 切中文、英文、数字，点 4 完成编辑或发送 Enter，第 3 段下滑取消编辑或退出直输。数字页的退格在功能页第 4 段上滑。
+
+普通 LVGL 应用在选择输入项时调用下列入口，销毁显示或输入设备前调用 `epass_ime_close()`。回调在输入线程同步执行，文本仅在回调内有效。返回 false 可拒绝提交并保留草稿。完成或取消成功后库自行关闭，回调中不要销毁窗口或重入打开。
+
+```c
+#include <epass_ime_hal.h>
+#include <media_platform.h>
+#include <string.h>
+
+static bool accept(void *ctx, ime_event_t event, const char *text)
+{
+    if (event == IME_DONE) strcpy(ctx, text);
+    return true;
+}
+
+static bool edit_name(char name[49])
+{
+    return epass_ime_attach(&epass_platform()->input, &(ime_config_t){
+        .mode=IME_EDIT, .title="昵称", .initial=name, .limit=48,
+        .output=accept, .ctx=name
+    });
+}
+```
+
+编辑模式按 UTF-8 字节限制提交，最大 511 字节。密码模式用星号显示，禁用中文。设置 `english` 可以从英文开始。HAL 在导航手势识别前独占分发触摸帧，机身键仍由宿主处理。自有 evdev 循环用 `epass_ime_open`，按帧调用 `epass_ime_frame` 传入接触、归一化位置、CH32 状态和单调毫秒时间，空闲轮询调用 `epass_ime_tick`，丢帧时调用 `epass_ime_interrupt`。手动刷新显示时通过 `epass_ime_dirty` 读取并清除重绘标记。
+
+- [终端](../epass_applications/applications/terminal/src/main.c)使用 `IME_TERMINAL`。英文立即发送，拼音只在选词后输出。功能页第 1 段下滑进入方向键、Tab、Esc、Ctrl+C 和 Ctrl+D。libvterm 负责输出编码，本地不维护回显副本。退出输入不会撤销已发出的字符。
+- [副屏](../epass-remote-disp/controls.c)使用 `IME_HID`。只发送美式键盘可表示的 ASCII 与 Enter、Tab、Backspace。中文组词由对端处理。视频会话切换时关闭输入窗口并清理待发送报告。
+
+更改静态库后先在 Buildroot 运行 `make epass_applications-rebuild`，再重建 `epass_drm_app`、`epass-remote-disp` 和独立应用。首次加入依赖时三个 Buildroot 包用 `-reconfigure` 刷新 CMake。
+
+### 向视频播放器传递渐进式 MP4
+
+应用通过运行目录清单定位选中的 video_player。先用 memfd 写入完整 MP4 索引、mdat 头和首批媒体数据。交还显示后以 `video_player --stream-v1 DATA_FD CTRL_FD` 启动子进程，两个参数都是跨 exec 保留的文件描述符。DATA_FD 为按媒体长度设置的稀疏文件，CTRL_FD 是 [epass_stream_t](../epass_applications/applications/common/app/epass/stream.h) 的共享映射。父进程继续收流，子进程负责 DRM、按键、硬件解码和 PCM。
+
+生产者写完连续数据才发布 available。音频与视频线程在读取前分别发布当前样本的位置，等待数据就绪时播放器显示缓冲状态。生产者根据两轨中较慢的一轨回收已消费的页，预读达到上限后等待。异常退出设 failed，正常退出取消后台下载并关闭文件。该模式不使用 SD 卡，不支持循环、跳转或手动重新旋转。普通文件播放沿用原行为。验证可在 [客户端仓库](../epass-bilibili/README.md) 运行 tests/progressive.c。
+
+## 按改动找包
+
+| 要改的功能 | 包与代码入口 | 安装结果或使用方 |
+| --- | --- | --- |
+| 主页、干员展示、设置、文件管理、USB 选单、应用启动 | `epass_drm_app`，见 [drm_app_neo](../drm_app_neo/src) 和[配方](../buildroot-next/package/epass_drm_app/epass_drm_app.mk) | `/rom/usr/lib/epass/components/drm_app/` 下的 `app_720` 及 `res/` |
+| 终端、快速入门、音视频播放器、阅读器、游戏、网络公共库 | `epass_applications`，见[平台应用登记表](../epass_applications/applications/CMakeLists.txt)和[配方](../buildroot-next/package/epass_applications/epass_applications.mk) | 构建目录为 `output/target/app/`，仅首次向导和无线副屏入口进入 `/rom/usr/lib/epass/apps/`，其余应用输出到 `output/images/apps/*.eppk`；`app_common` 静态库和头文件进入 staging，供其他包构建 |
+| 视频解码、旋转后处理与播放器诊断 | `srgnvdec`，见[库源码](../srgnvdec/src)和[配方](../buildroot-next/package/srgnvdec/srgnvdec.mk) | 主程序及媒体应用静态链接。D1s 配方选择 stable V4L2 stateless UAPI，启用 MP4、H.265 和 G2D 旋转；设备另装 `srgnvdec_play` |
+| USB 模式切换、设备管理接口、主机文件传输 | `usb_aio_handler`，见[设备端](../usb_aio_handler/src)、[主机端](../usb_aio_handler/pyhost)和[协议](../usb_aio_handler/PROTOCOL.md) | 设备上 `/usr/sbin/usb_aio_handler` 管理 gadget，`usbaioctl` 本地控制；主机上 `usbaiohost` 通过 USB 通信。见 [USB 服务恢复与测试](testing.md#usb-服务恢复与测试) |
+| USB / Wi-Fi 副屏及主机发送端 | `epass-remote-disp`，见[接收端](../epass-remote-disp/receiver.c)和[构建与操作说明](../epass-remote-disp/README.md) | USB 选单启动 `/usr/bin/epass-remote-disp --usb`；[无线副屏入口](../epass_applications/applications/wifi_display/start.sh)启动同一程序的 `--wifi` 模式。Linux、Windows 客户端打包到 `/usr/share/epass-remote-disp/drivers.iso` |
+| 干员目录、资源包与缩略图 | [epass-operators](../buildroot-next/package/epass-operators/src) | `epass-operators init` 建立目录，`watch` 跟踪变化；资源来自 `/assets` 与 `/sd/assets`，运行时缓存位于 `/run/epass-operators` |
+| 板端 BMC 命令、校时、无线文件服务、截图及硬件诊断 | [epass-tools 配方](../buildroot-next/package/epass-tools/epass-tools.mk)和[工具源码](../buildroot-next/board/rhodesisland/epass-next/src) | `epnbmc` 操作 BMC，`epnfiles` 处理文件与设备请求，`input-gesture` 回放触摸条与机身键输入，`epass-screenshot` 将当前 DRM 画面保存为 JPEG。`cedrus-probe`、`rot-probe`、`vectest` 用于硬件诊断 |
+| 字体缺字、图标子集、共享字体路径 | [epass-fonts 配方](../buildroot-next/package/epass-fonts/epass-fonts.mk) | 构建机按配置裁剪字体，设备从 `/usr/share/fonts/epass` 使用；staging 中提供 `epass-fonts.pc` |
+| 给运行中的主程序发送 IPC 请求 | [epassctl 配方](../buildroot-next/package/epassctl/epassctl.mk)、[主程序 IPC 处理](../drm_app_neo/src/apps/ipc_handler.c) | 设备端命令 `/usr/bin/epassctl` |
+| 从开发机识别设备、同步程序、刷写、OTA | [host-epntool](../buildroot-next/package/epntool/epntool.py)及[打包配方](../buildroot-next/package/epntool/epntool.mk) | 安装到 `output/host`；`epntool usb` 转交给主机端 `usbaiohost` |
+
+## 干员和应用的列表操作
+
+干员列表和应用列表共用侧边触摸条的两段长按进度。按住约 1.2 秒后弹出「移动」「删除」「取消」，默认选中「取消」。选择移动后，上下滑动调整顺序，轻触或普通长按保存。应用顺序按 UUID 保存到 `/root/.epass/epass_apporder.txt`，文件查看器只能在列表底部的同组条目内移动。
+
+删除需要再次确认。干员素材通过 `epass-operators` 删除，独立应用包由 `epass-packages` 卸载，手动安装的应用从 `/app` 或 `/sd/app` 移除。内置兜底干员、只读内置应用、调试覆盖和正在运行的后台应用会禁用删除选项。卸载内置应用的更新包后，列表可重新显示系统自带版本。
+
+后台应用的超长按菜单还有「设为开机自启动」或「取消自启动」。设置按 UUID 保存到 `/root/.epass/epass_autostart.txt`，从下次整机开机生效。主程序扫描完应用后尝试启动一次，回到主界面时重新拉起主程序也不会再次自动启动。找不到对应的后台应用时会弹出错误并移除该 UUID。应用存在但启动失败时会提示并保留设置。应用目录读取失败时保留自启动名单。
+
+## 主菜单中的设置
+
+[设置页](../drm_app_neo/src/ui_screens/screens/screen_settings.c)首屏保留返回主菜单和屏幕亮度，下面五个分类使用 Font Awesome 图标。选中分类时底部列出本机可用的项目，轻触进入并选中第一项功能。长按先取消当前编辑，再次长按返回上一级并保留原分类的焦点。也可以选中「返回设置」轻触返回。
+
+| 分类 | R0.5 上的项目 |
+| --- | --- |
+| 显示与外观 | 主题、启动选项 |
+| 干员播放 | 跳过入场动画、不显示信息层、切换模式、自动切换间隔 |
+| 连接与设备 | 飞行模式、无线网络、蓝牙与设备、USB 模式、FIDO 令牌 |
+| 系统设置 | 日期和时间、低电量自动关机 |
+| 系统维护 | 系统与应用更新、格式化数据盘、恢复出厂、重启系统 |
+
+主菜单的[设备信息](../drm_app_neo/src/ui_screens/screens/screen_sysinfo.c)显示按当前负载估算至 0% 的续航，估算不可用时显示「—」。「内核版本」取 `uname` 的 release，与 `uname -r` 相同。若开启低电量自动关机，实际使用时间可能更短。[状态栏电池图标](../drm_app_neo/src/ui/battery_level.h)在 25%、50%、75% 三处使用回差，例如降至 49% 减格、升至 52% 加格。5% 空电图标、低电量告警及关机判断仍直接读取 BMC 百分比。[电量估算与续航接口](hardware-and-firmware.md#背光与放电电量)
+
+## 界面和进程如何衔接
+
+1. [S01app](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/init.d/S01app) 在 `/root` 下启动监护循环，启动 srgncity 的 `app_720`。它在 SD 挂载任务结束后初始化干员目录；首次运行时，如 `quick_start` 可执行且 `/root/.epass/.quick_start_done` 不存在，先运行快速入门，再写标记并进入主界面。D1s 的 `quick_start` 通过 `/run/epass-quick-start` 识别首次启动，首帧提交成功后向 BMC 握手；向导依次展示操作指引、设备信息，并在时间设置前引导扫码下载管理器与配对手机（支持跳过后在设置中配对，配对并自动校时后直接跳过手动设时），随后再介绍播放页与各功能页面。设备设置、应用扫描日志等位于 `/root/.epass/`。
+2. [主程序入口](../drm_app_neo/src/main.c) 创建 DRM 图层、播放器、叠加层和应用管理器。[driver](../drm_app_neo/src/driver) 对接 DRM 与 evdev，[render](../drm_app_neo/src/render) 负责视频缓冲、调色板与 LVGL 显示，[ui_screens](../drm_app_neo/src/ui_screens) 组织设置和文件管理等页面。视频层使用 NV12，叠加层模式由编译配置选择。
+3. [应用管理器](../drm_app_neo/src/apps/apps.c) 读取 `/run/epass-packages/catalog.json` 中选用的目录，再解析其中的 `appconfig.json`。手动安装目录 `/app`、`/sd/app` 由板端工具统一扫描。[解析器](../drm_app_neo/src/apps/apps_cfg_parse.c) 检查可执行入口和应用类型。包管理器统一检查平台、架构和 ABI，应用无需声明屏幕尺寸。`fg` 可由用户直接启动，`fg_ext` 由文件扩展名触发，`bg` 由主程序管理后台进程。在应用列表中，`fg_ext` 应用固定排在最底部并以灰色条目及分隔线与可启动应用区分，仍可选中并提示需通过文件管理器打开。两个可用的清单样例是[终端](../epass_applications/applications/terminal/appconfig.json)和[电子书阅读器](../epass_applications/applications/ebook_reader/appconfig.json)。
+4. 前台程序需要接管屏幕。主程序先准备 `/tmp/appstart`，退出并将控制权交回 S01app；监护循环收到退出码 `2` 后执行该脚本。前台程序返回后，循环重新启动主界面。开发独立应用时，显示和输入可复用 [HAL](../epass_applications/hal/include)，媒体界面可复用 [applications/common](../epass_applications/applications/common/CMakeLists.txt)。
+5. USB 管理服务有独立的 [S99usbaio](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/init.d/S99usbaio) 监护，等主界面或快速入门出现后延迟启动。BMC 文件请求走 [S98epnfiles](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/init.d/S98epnfiles) 启动的另一个进程。排查 USB 文件传输和 Wi-Fi 文件传输时应分别看对应服务。
+
+### 干员通行证的入场与退场
+
+新素材写 `epconfig.json` 的整数 `version: 3`。设备需同时更新 `epass-operators` 和 `app_720`，两者均接受到 v3。索引条目中的 `bytes` 是安装目录各层普通文件的总字节数，不跟随符号链接。无法完整统计时省略该字段。它与[在线素材库](eppk-repository.md)中的 ZIP 下载大小可能不同。
+
+在素材的 `epconfig.json` 中用 `overlay.type` 选择通行证。[主程序](../drm_app_neo/src/overlay/opinfo.c)等待 `overlay.options.appear_time` 指定的微秒数，再播放 **3 秒**入场。切换干员时，屏幕上可见的旧通行证用 **0.5 秒**退场，同时预载下一位干员的素材，随后播放新素材的 `transition_in`。入场中途切换时直接从当前画面退场。
+
+| `overlay.type` | 素材和入场 | 退场 |
+|---|---|---|
+| `arknights` | 左右装饰展开，条码、姓名、编号和职业图标依次显现，主题色扫光收尾。完成后右上箭头滚动 | 斜线收起资料，条码下收，装饰向上撤出 |
+| `bluearchive` | 按学生资料自动排版，或直接使用整张透明 `image`。光环带出姓名和社团，右侧字母错时出现，校徽与标志浮入 | 光环缩回，文字向两侧散开，徽标下落 |
+| `endfield` | 使用干员文字、主题色和可选的职业图标与标志。测量刻度从两侧展开，分段显示姓名、台词和档案。原片下方已有印刷标题时可设 `options.opaque_panel` 为 `true`，用黑底遮住重叠文字 | 刻度收起，信息牌按横条交错撤出 |
+| `bangdream` | 舞台灯扫过，黑胶唱片转入，演出证跟着频谱弹出 | 唱片横移，演出证下落 |
+| `starrail` | 星轨点亮站点，车票和副券合拢打孔 | 沿打孔线撕开票根 |
+| `manosaba` | 书签垂落，卷宗展开、划线、落印 | 卷页收起，书签上提 |
+| `genshin` | 星座连线，晶石和风叶向两侧展开 | 星图隐去，饰带向中心合拢 |
+| `zzz` | 街头斜贴滑入，录像带短暂错位后转轴启动 | 画面压缩成线，回卷消失 |
+| `wuwa` | 双向波形带出姓名与仪表，底部共鸣波扩展 | 波形与表盘收束 |
+| `danganronpa_v3` | 圆盘转入，姓名逐字旋转落位，英文名、才能条、编号和台词各自进场 | 姓名逐字散开，色带抽离，圆盘收拢 |
+
+十套通行证的 3 秒入场、展示和 500 毫秒退场共用一个 30 帧/秒的定时器。每帧按单调时钟取样，绘制超时时只保留最近一次唤醒。该帧率是前景动画的目标，背景视频按自身帧率播放。
+
+入场完成后进入展示态。姓名、台词、素材包徽标保持稳定，装饰按各自周期循环。明日方舟沿用原来的箭头滚动，其他九套只刷新局部区域，不需要给素材增加配置。
+
+| 模板 | 展示态动画 |
+|---|---|
+| 碧蓝档案、终末地 | 姓名上方的光环与星芒、沿两侧刻度巡回的指示条和底部流光 |
+| BanG Dream!、星穹铁道、魔法少女的魔女审判 | 唱片反光与跳动的频谱、航线和票根上的光点、蜡封与书签上的微光 |
+| 原神、绝区零、鸣潮 | 星座连线和晶石反光、录像带转轴与播放灯、动态共鸣波与仪表 |
+| 弹丸论破 V3 | 姓名条背后的圆盘持续转动，台词区上沿掠过双色光条 |
+
+### 通行证图标尺寸
+
+以下为 720×1280 屏幕的实际像素，宽×高。建议使用透明 PNG，去除无用留白。图库每种图案保留一份原图。Web 和 Android 按字段的目标尺寸等比缩放、居中补透明边。明日方舟右下 Logo 按右下角对齐，只缩小超出上限的图片，不补边。[配置](../drm_app_neo/src/config.h) 的 `UI_SCALE` 为 2，[资料模板](../drm_app_neo/src/overlay/pass_cards.c) 将图片等比居中放进下表的框。明日方舟单独按图片原生尺寸绘制。
+
+| 模板 | 图标或职业 | Logo |
+|---|---|---|
+| 明日方舟 | 100×100 | 建议 150×70，编辑器上限 224×112 |
+| 蔚蓝档案 | 校徽 160×132，社团 224×116 | 264×120 |
+| 终末地 | 98×98 | 160×68 |
+| BanG Dream! | 64×52 | 172×88 |
+| 崩坏：星穹铁道 | 64×64 | 112×52 |
+| 魔法少女的魔女审判 | 40×38 | 64×84 |
+| 原神 | 52×52 | 184×68 |
+| 绝区零 | 70×70 | 218×76 |
+| 鸣潮 | 64×64 | 168×86 |
+| 弹丸论破 V3 | 76×76 | 164×96 |
+
+[明日方舟](../drm_app_neo/src/overlay/opinfo.c) 的职业图标从 (140, 1050) 开始绘制，横条从 y=1154 开始。右下 Logo 距右、下边缘各 20 像素，绘制范围受三角渐变限制。224×112 的左上角仍在三角形内，240×120 会裁掉左上角。其他主题详见[舞台与书签](../drm_app_neo/src/overlay/pass_stage.c)、[星轨与星盘](../drm_app_neo/src/overlay/pass_celestial.c)、[录像带与共鸣](../drm_app_neo/src/overlay/pass_signal.c)、[编号盘](../drm_app_neo/src/overlay/pass_verdict.c)。
+
+从 `bangdream` 到 `danganronpa_v3` 的七套模板在 `overlay.options` 中共用 `name`、`alias`、`group`、`role`、`code`、`tag`、`quote`、`detail`、`rating` 和 `color`。只填正数 `appear_time` 即可使用顶层素材名。可选的 `options.icon` 和 `options.logo` 分别读取包内小图标和标志，顶层 `icon` 仍为干员列表缩略图。字段用途见[七套主题通行证](../drm_app_neo/docs/overlay_elements.md#七套主题通行证)。只有显式选择对应 `type` 才会启用它们。
+
+[素材解析器](../drm_app_neo/src/prts/operators.c)也识别现有包的明确标记。`image` 包的顶层 `description` 为 `Blue Archive.`、`Blue Archive` 或以 `Blue Archive - ` 开头时使用 `bluearchive`。`arknights` 包的 `options.top_left_rhodes` 为 `ENDFIELD TALOS-II` 或 `ENDFILED TALOS-II` 时使用 `endfield`，允许末尾空格和制表符。素材包保持原样。新包建议直接声明类型，详见[通行证配置示例](../drm_app_neo/docs/overlay_elements.md#通行证配置示例)。
+
+结构化 `bluearchive` 不填 `image`。校徽、社团徽标和作品标志只取自素材包的 `school_logo`、`club_logo`、`logo` 相对路径，固件不携带学生徽标库。学校和社团可只填文字，右下标志缺省时留空。文字使用共享的思源黑体 SC Regular，缺字用中点替代。首次部署该版本时同时更新 `epass_drm_app` 和 `epass-fonts` 的 `/usr/share/fonts/epass/SourceHanSansSC-Regular.otf`。仅同步主程序不会更新共享字体。
+
+打开菜单会暂停入场和展示动画，返回后从原进度继续。菜单已经接管前景时切换干员，旧通行证保持隐藏。PC 构建启用 Spine 时，可用 `cmake --build drm_app_neo/build_pc --target check_foreground` 检查两档分辨率的配置解析、入场、展示循环、退场和前景交接。
+
+## 一次用户态改动怎么部署
+
+以下命令在已有完整构建产物的工作区运行。先通过物理 USB 端口和设备信息确认连接的是目标 D1s 板；进入设备的 USB 管理接口。
+
+```sh
+cd buildroot-next
+. output/host/environment-setup
+epntool usb devinfo
+epntool usb sid
+epntool sync-apps --dry-run --only quick_start
+epntool sync-apps --only quick_start
+```
+
+- `--only quick_start` 会重建 `epass_applications`，只上传选中的应用目录；`--only epass_drm_app` 会更新 `app_720` 和资源。无筛选时，按 `SYNC_APPS` 清单依次同步。清单在重建前会检查 `output/target` 是否已有目标文件，所以首次新增应用应先用 Buildroot 构建对应包，再运行同步命令。[选择和上传逻辑](../buildroot-next/package/epntool/epntool.py)
+- 改静态库后，把实际链接它的包也加入本次重建。例如修改 `srgnvdec` 后验证主程序和视频播放器，用 `epntool sync-apps --only srgnvdec epass_drm_app video_player`。只上传 `srgnvdec_play` 更新的是诊断工具。
+- `epntool sid` 和 `epntool usb sid` 读取 D1s SID、C3 BLE MAC、触控 Chip ID 和 UID。连接多台设备时用 `epntool sid --serial SERIAL` 选择设备。主程序的设备信息页也显示触控 Chip ID 和 UID，选中 UID 行可滚动查看完整编号。
+- 调试内置应用时使用 `epntool sync-apps --only quick_start`，其本版覆盖位于 `/usr/local/epass-debug/app/quick_start/`，用 `epntool package clear-debug` 撤销。手动安装非内置应用时用 `epntool usb cp -r "$APP_DIR" /app/`，然后执行 `epntool usb exec epassctl app reload_list`。
+- 上传后重新进入对应应用，让新程序生效。更新主程序时可在目标板执行 `/etc/init.d/S01app restart`。需要确认版本时，比较本机产物与板端文件的哈希，并核对运行进程的 `/proc/<pid>/exe`。

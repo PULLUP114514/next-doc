@@ -1,0 +1,268 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:epass:repository:3",
+  "title": "ePass 软件与固件仓库 v3",
+  "type": "object",
+  "required": [
+    "schema",
+    "channel",
+    "packages",
+    "firmware"
+  ],
+  "properties": {
+    "schema": {
+      "const": 3
+    },
+    "arch": false,
+    "channel": {"type": "string", "pattern": "^[a-z][a-z0-9-]{0,31}$"},
+    "packages": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/package"}
+    },
+    "firmware": {
+      "type": "array",
+      "items": {"$ref": "#/$defs/firmware"}
+    },
+    "platform": false
+  },
+  "$defs": {
+    "arch": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 1,
+      "items": {"type": "string", "pattern": "^[a-z0-9][a-z0-9_-]{0,31}$"}
+    },
+    "compatibility": {
+      "type": "object",
+      "required": [
+        "platforms",
+        "arch",
+        "abi"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "platforms": {"$ref": "#/$defs/platforms"},
+        "arch": {"$ref": "#/$defs/arch"},
+        "abi": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 256,
+          "uniqueItems": true,
+          "items": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 65535
+          }
+        }
+      }
+    },
+    "firmwareCompatibility": {
+      "type": "object",
+      "required": [
+        "platforms",
+        "arch"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "platforms": {
+          "$ref": "#/$defs/platforms",
+          "maxItems": 1
+        },
+        "arch": {"$ref": "#/$defs/arch"}
+      }
+    },
+    "hash": {"type": "string", "pattern": "^[a-f0-9]{64}$"},
+    "numeric": {
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[0-9]+([.][0-9]+)*$"
+    },
+    "file": {
+      "type": "object",
+      "required": [
+        "path",
+        "bytes",
+        "sha256"
+      ],
+      "properties": {
+        "path": {"type": "string", "pattern": "^[A-Za-z0-9_+-][A-Za-z0-9_.+-]*(/[A-Za-z0-9_+-][A-Za-z0-9_.+-]*)*$"},
+        "bytes": {"type": "integer", "minimum": 1},
+        "sha256": {"$ref": "#/$defs/hash"}
+      }
+    },
+    "package": {
+      "type": "object",
+      "required": [
+        "package",
+        "id",
+        "scope",
+        "kind",
+        "releases"
+      ],
+      "properties": {
+        "package": {"type": "string", "pattern": "^epass-[a-z][a-z0-9-]{0,33}$"},
+        "id": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{0,33}$"},
+        "scope": {
+          "enum": [
+            "app",
+            "system"
+          ]
+        },
+        "kind": {
+          "enum": [
+            "app",
+            "component"
+          ]
+        },
+        "uuid": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "releases": {
+          "type": "array",
+          "minItems": 1,
+          "items": {"$ref": "#/$defs/release"}
+        }
+      },
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "app"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "uuid"
+        ]
+      },
+      "else": {
+        "properties": {
+          "scope": {
+            "const": "system"
+          }
+        }
+      }
+    },
+    "release": {
+      "type": "object",
+      "required": [
+        "version",
+        "name",
+        "compatibility",
+        "artifact"
+      ],
+      "properties": {
+        "version": {
+          "type": "string",
+          "maxLength": 64,
+          "pattern": "^[0-9]+([.][0-9]+)*-r[0-9]+$"
+        },
+        "app_ver": {"$ref": "#/$defs/numeric"},
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "description": {
+          "type": "string"
+        },
+        "type": {
+          "enum": [
+            "fg",
+            "fg_ext",
+            "bg"
+          ]
+        },
+        "extensions": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "sd": {
+          "type": "boolean"
+        },
+        "abi": false,
+        "compatibility": {"$ref": "#/$defs/compatibility"},
+        "icon": {
+          "$ref": "#/$defs/file",
+          "properties": {
+            "path": {
+              "pattern": "[.]png$"
+            },
+            "bytes": {
+              "maximum": 65536
+            }
+          }
+        },
+        "artifact": {
+          "$ref": "#/$defs/file",
+          "properties": {
+            "path": {
+              "pattern": "[.]eppk$"
+            },
+            "bytes": {
+              "maximum": 33554432
+            }
+          }
+        }
+      }
+    },
+    "firmware": {
+      "type": "object",
+      "required": [
+        "version",
+        "abi",
+        "compatibility",
+        "rootfs",
+        "targets",
+        "artifact"
+      ],
+      "properties": {
+        "version": {"$ref": "#/$defs/numeric"},
+        "abi": {"type": "integer", "minimum": 1},
+        "compatibility": {"$ref": "#/$defs/firmwareCompatibility"},
+        "rootfs": {"$ref": "#/$defs/hash"},
+        "linux": {
+          "type": "string"
+        },
+        "bmc": {
+          "type": "string"
+        },
+        "touch": {
+          "type": "string"
+        },
+        "targets": {
+          "type": "object",
+          "minProperties": 1,
+          "propertyNames": {
+            "enum": [
+              "boot",
+              "rootfs",
+              "opensbi",
+              "bmc"
+            ]
+          },
+          "additionalProperties": {"$ref": "#/$defs/hash"}
+        },
+        "artifact": {
+          "$ref": "#/$defs/file",
+          "properties": {
+            "path": {
+              "pattern": "[.]zip$"
+            },
+            "bytes": {
+              "maximum": 268435456
+            }
+          }
+        }
+      }
+    },
+    "platforms": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {"type": "string", "pattern": "^[a-z][a-z0-9_-]{0,31}$"}
+    }
+  }
+}
