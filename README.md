@@ -27,7 +27,8 @@ git clone https://github.com/rhodesepass/next-doc.git docs
 ## 按任务找入口
 
 - **写界面提示或操作步骤**先查[界面用语词库](terminology.md)，核对通行证和手机各自的菜单路径。
-- **开发独立应用**可从 [SDK 编译与制包示例](applications.md#用-sdk-编写原生应用)开始，了解 LVGL、侧键事件、自绘缓冲区和应用数据目录；对外发布和投稿见 [第三方应用发布与上架规范](app-publishing.md)。
+- **开发独立应用**可从 [SDK 编译与制包示例](applications.md#用-sdk-编写原生应用)开始，了解 LVGL、侧键事件、自绘缓冲区和应用数据目录。
+- **发布第三方应用**见[上架指南](app-publishing.md)，从公开源码、提交登记 PR 到提醒维护者，首次上架和后续更新都适用。
 - **开发联网应用**见 [BMC TCP 与应用 TLS](connections.md#bmc-tcp-与应用-tls) 和 [哔哩哔哩客户端](../epass-bilibili/README.md)。
 
 - **从上电跟到主界面，或更新系统镜像**：[启动、存储与维护](boot-and-images.md)。正常启动从 C3 提供的首级，经 OpenSBI 进入 Linux；更新系统时由同一首级执行 USB DFU 和无线 OTA。

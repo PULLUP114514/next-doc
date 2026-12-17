@@ -1,6 +1,14 @@
 # 第三方应用发布与上架规范
 
-本规范适用于面向 **ePass Next（srgncity / D1s）** 编写的独立原生应用。应用开发与制包见[用 SDK 编写原生应用](applications.md#用-sdk-编写原生应用)和 [epass-app-template](../epass-app-template/README.md)，仓库清单格式见 [ePass 静态仓库 v3](eppk-repository.md)。
+想让大家在 ePass Next 的官方软件源里找到你的应用？先把应用源码公开，再向 [第三方应用登记仓库](https://github.com/rhodesepass/epass-app-registry) 提交一个 Pull Request（PR，合并请求）。**只提交 `apps/<应用 ID>.json`，不用上传安装包，也不用手改线上 `manifest.json`。** 提交后记得[提醒维护者](#提醒维护者)。
+
+第一次投稿可以直接把下面这段发给能操作本地项目的 AI 助手。
+
+```text
+请帮我把当前应用提交到 ePass Next 官方软件源。先读 https://github.com/rhodesepass/next-doc/blob/main/app-publishing.md 和 https://github.com/rhodesepass/epass-app-registry 的投稿要求。检查源码、许可证、版本和构建结果，确认要发布的提交能公开访问。用应用源码的完整提交号准备登记文件，运行登记校验。把准备公开的内容、实际测试结果和 PR 草稿给我看，经我确认后再推送并创建 PR。最后把 PR 链接和一段可以发给白银的提醒给我。
+```
+
+开发与制包见[用 SDK 编写原生应用](applications.md#用-sdk-编写原生应用)和 [epass-app-template](https://github.com/rhodesepass/epass-app-template)。以下流程适用于 ePass Next（srgncity / D1s）独立原生应用。
 
 ## 分发方式
 
@@ -44,30 +52,90 @@ ePass 独立应用支持两种分发途径，开发者可按场景选择：
 - **网络安全**：联网应用必须执行 TLS 证书链与主机名校验，不得静默降级为明文 HTTP，不得在未经用户明确操作的情况下上报设备信息或写入第三方账号凭据。
 - **合规底线**：不侵犯第三方版权，不绕过站点付费或访问控制，不执行刷写分区、修改 BMC 等破坏设备稳定的操作。
 
-## 提交与审核流程
+## 向官方软件源投稿
 
-第一方基础应用（如 `video_player`、`music_player`、`ebook_reader` 等）保留在 `epass_applications`，随主构建直接输出到 `output/images/apps/` 并入库，其 ID 在 [reserved.json](../epass-app-registry/reserved.json) 中保留。第三方应用统一登记在独立的 [epass-app-registry](../epass-app-registry/README.md) 仓库，不嵌入 Buildroot。
+### 1. 发布应用源码
 
-1. **自检**：在目标真机上完成 `make package`、`make plan`、`make deploy` 验证（若支持 SD 卡安装，额外验证 `--storage sd`），确认安装、运行、保存数据、升级与卸载正常。
-2. **登记信息**：在 [epass-app-registry/apps/](../epass-app-registry/apps/bilibili.json) 新增或更新 `<id>.json`，例如：
+在电脑上载入官方 SDK，进入**自己的应用源码仓库**，执行 `make package`。连接通行证并确认目标设备后，用 `make plan` 预检、`make deploy` 安装。检查启动、退出、保存数据、升级和卸载。支持 SD 卡安装时，另测 `--storage sd`。
+
+把要发布的源码、构建文件和许可证提交并推送到公开仓库。确认当前提交就是测试过的版本，再在应用源码目录运行：
+
+```sh
+git status --short
+git rev-parse HEAD
+```
+
+若还有未提交的应用改动，先确认是否漏交。复制第二条命令输出的 **40 位提交号**，稍后填入 `commit`。它指向应用源码，切换到登记仓库后再取就会取错。
+
+### 2. 在登记仓库添加应用
+
+在 GitHub 打开 [epass-app-registry](https://github.com/rhodesepass/epass-app-registry)，点 **Fork**，在自己账号下创建副本。把副本克隆到电脑，新建一个投稿分支。下面的命令中，把 `YOUR_NAME` 换成自己的 GitHub 用户名，把 `myapp` 换成应用 ID。
+
+```sh
+git clone https://github.com/YOUR_NAME/epass-app-registry.git
+cd epass-app-registry
+git switch -c publish-myapp
+```
+
+首次投稿新建 `apps/myapp.json`。更新应用直接修改原文件。先查 [保留 ID](https://github.com/rhodesepass/epass-app-registry/blob/main/reserved.json)，再参考下面这份 [bilibili 登记示例](https://github.com/rhodesepass/epass-app-registry/blob/main/apps/bilibili.json)，把各项换成自己应用的信息。
 
 ```json
 {
   "id": "bilibili",
   "uuid": "35968eba-72ca-41da-91a2-eebcbeba7859",
   "repo": "https://github.com/inapp123/epass-bilibili",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "revision": 0,
-  "commit": "<40位完整SHA>",
+  "commit": "b643788b8466c0106ee5b957747d2d214d84f4cf",
   "author": "inapp123",
   "license": "MIT"
 }
 ```
 
-提交前在 `epass-app-registry/` 运行 `python3 tools/registry.py check`，并附上 1~2 张实机界面照片或无头预览图，以及变更说明（更新时说明相对上一版本的改动）。
+| 字段 | 从哪里取 |
+| --- | --- |
+| `id`、`uuid` | 与应用 `appconfig.json` 的 `executable.file`、`uuid` 一致。文件名为 `<id>.json`。 |
+| `repo`、`commit` | 公开源码仓库的 HTTPS 地址和第 1 步取得的完整提交号。 |
+| `version` | 填 `appconfig.json` 的 `app_ver`，别填配置格式字段 `version`，也不要加 `-r0`。 |
+| `revision` | 新版本通常从数字 `0` 开始。同一版本仅重新打包时递增，例如从 `0` 改为 `1`。 |
+| `author`、`license` | 作者署名和源码实际采用的开源许可证。 |
 
-3. **维护者复现与入库**：
-   - 在主构建生成（或从线上同步）`$REPO` 后，载入对应 SDK 环境执行 [registry.py](../epass-app-registry/tools/registry.py) 自动拉取指定 `commit`、核对 `appconfig.json`、构建并追加到仓库：
+**更新应用时**保留原 ID 和 UUID。改了功能或修了问题，先在应用源码里提升 `app_ver`，再同步登记文件的 `version`、`revision` 和 `commit`。
+
+### 3. 校验并提交 PR
+
+在**登记仓库**根目录执行 `python3 tools/registry.py check`。它会检查格式、保留 ID 和重复登记。通过后再提交，仍以 `myapp` 为例。
+
+```sh
+git add apps/myapp.json
+git diff --cached
+git commit -m "收录 myapp 1.0.0-r0"
+git push -u origin publish-myapp
+```
+
+打开自己的 GitHub 副本，点 **Compare & pull request**。确认目标是 **`rhodesepass/epass-app-registry` 的 `main` 分支**，来源是自己的 `publish-myapp`。检查差异只包含本次登记文件。标题可以写「收录 myapp 1.0.0-r0」，正文参考下面的模板，附上 1～2 张去掉个人信息的界面照片或预览图。图片直接贴在正文里。
+
+```text
+应用名称和版本：
+首次上架或更新：
+应用用途或本次改动：
+源码链接和提交号：
+验证情况（登记校验、制包、真机运行，未测项请注明）：
+```
+
+填好后点 **Create pull request**，复制新建的 PR 页面链接。
+
+### 提醒维护者
+
+提交 PR 后，**在 QQ 群里喊一声白银（inapp123）**，或者发邮件到 [inapp@iccmc.cc](mailto:inapp@iccmc.cc)。任选一种方式，带上 PR 链接，方便维护者直接打开审核。
+
+> 白银，我给 ePass Next 投稿了「应用名」1.0.0，主要用来……。PR 在这里（粘贴链接），有空帮忙看一下，谢谢！
+
+如果需要修改，继续推送到同一个投稿分支，原 PR 会自动更新。如果改了应用源码，记得同步更新登记文件里的 `commit`。PR 合并后还要等维护者构建并发布，应用才会出现在[官方软件源](https://epmanifest.iccmc.cc/eprv/manifest.json)里。
+
+## 维护者复现与入库
+
+第一方应用随主构建输出到 `output/images/apps/`。第三方应用由维护者按登记的提交号拉取源码，核对 `appconfig.json` 并构建。准备好静态仓库目录 `$REPO` 后，在工作区根目录载入对应 SDK，执行[登记工具](https://github.com/rhodesepass/epass-app-registry/blob/main/tools/registry.py)。
 
 ```sh
 . "$SDK/environment-setup"
