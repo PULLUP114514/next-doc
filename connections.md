@@ -10,6 +10,8 @@
 
 Android 从系统链接或投屏扫码入口收到 `mode=ble` 时，转交管理器的蓝牙设备选择框。它与 App 内扫码共用 [配对码解析器](../mobile_app/cast/src/main/java/cc/iccmc/epass/cast/PairCode.java) 和[蓝牙配对流程](../mobile_app/androidApp/src/main/java/cc/iccmc/epassnext/wireless/WirelessScreen.kt)。管理器在已有操作结束、附近设备权限获准后再处理二维码，显示扫描状态和失败原因。热点与局域网投屏码仍由投屏模块处理。
 
+Android 管理器「设备 → 无线连接」在列表下方常驻显示通行证配对路径。只有可连接的广播且设备开放配对、处于救援模式或本机有匹配的绑定时，设备行才可点。管理器按固定管理地址匹配可解密的本机绑定，广播提供设备 ID 尾码时还须核对尾码。列表只预判可用性，连接时仍按完整设备 ID 认证。
+
 管理器的蓝牙配对和无线投屏共用 ZXing 的 `CaptureActivity`。[应用清单](../mobile_app/androidApp/src/main/AndroidManifest.xml) 将扫码页方向设为 `locked`，覆盖组件默认的 `sensorLandscape`，扫码期间保持进入时的屏幕方向。
 
 APP 管理接口将 D1s SID 的四个小端字格式化为 `EP-` 加 32 位十六进制序列号。维护引导的 DFU 和 WebUSB 外设桥使用相同序列号，允许浏览器按板匹配分别授权的设备。ROM FEL 没有序列号，必须重新选择，主机写入前复核芯片。仅刷 NAND 时，DFU 结束后直接请求正常启动。组合更新则切至预装的外设桥。

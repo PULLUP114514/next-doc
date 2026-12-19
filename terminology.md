@@ -32,3 +32,4 @@
 | 没有关联“.so”文件的查看器 | 通行证文件页未找到查看器时，引号内显示所选文件的扩展名（含点）。无扩展名或扩展名过长时用「没有关联的查看器」。提示期间隐藏当前目录，切换选中项后恢复。 |
 
 核对入口可查[通行证设置](../drm_app_neo/src/ui_screens/screens/screen_settings.c)、[蓝牙菜单](../drm_app_neo/src/ui_screens/screens/screen_bluetooth.c)、[手机设备页](../mobile_app/androidApp/src/main/java/cc/iccmc/epassnext/manager/ui/screens/DeviceDashboard.kt)和[手机设置页](../mobile_app/androidApp/src/main/java/cc/iccmc/epassnext/wireless/EpassSettingsPage.kt)。
+| 配对新设备时，请在通行证上选择「设置 → 连接与设备 → 蓝牙与设备 → 配对新设备」，再用手机扫码或重新扫描。 | Android 管理器「设备 → 无线连接」底部常驻提示。灰色设备当前不可选择。扫描结果全部置灰时显示「暂无可连接的设备」。 |
