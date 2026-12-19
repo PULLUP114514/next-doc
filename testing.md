@@ -69,6 +69,12 @@ cc -std=c11 -Wall -Wextra -Werror "$ime/engine.c" "$ime/test.c" -o /tmp/epass-im
 3. 再次勾选并同意共享，首帧发出后确认键鼠配对。验证触摸条滚动和字符输入，结束投屏后检查实体键盘消失、软键盘恢复，并再次读取设备电量。
 4. 保留系统配对记录，再次投屏。分别测试关闭接收器和强行停止管理器，确认键鼠连接会自动断开，重新扫描时只出现管理设备。
 
+## 关机充电
+
+从工作区根目录运行 `python3 -m unittest discover -s epass_bmc/tests`，在已有完整镜像的构建树运行 `make -C srgnboot test`。BMC 的 `TestChargeDone` 在关机确认后模拟 BootROM 复位，检查 epoch 已变、READY 被拒绝且原定的 300 ms 到期时断电。
+
+实机分别检查[充电显示与普通启动](boot-and-images.md#关机充电)。关机插线，核对首次亮屏、短按延时、灭屏和接电再短按。观察 D1s 供电轨确认断电，用电流表单独确认充电状态。再测拔线、重新插线、带线关机和充满中断，确认没有反复唤醒。最后长按转开机，确认面板重新点亮、Linux 和主界面正常启动、APP READY 到达。纯电池开机与长按救援分别回归。
+
 ## USB 服务恢复与测试
 
 在设备本地运行 `usbaioctl status`。进程退出由 [S99usbaio](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/init.d/S99usbaio) 监管。进程仍在运行时，按 [manager](../usb_aio_handler/src/manager.c) 返回的状态区分：

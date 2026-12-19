@@ -124,6 +124,10 @@ static bool edit_name(char name[49])
 
 主菜单的[设备信息](../drm_app_neo/src/ui_screens/screens/screen_sysinfo.c)显示按当前负载估算至 0% 的续航，估算不可用时显示「—」。「内核版本」取 `uname` 的 release，与 `uname -r` 相同。若开启低电量自动关机，实际使用时间可能更短。[状态栏电池图标](../drm_app_neo/src/ui/battery_level.h)在 25%、50%、75% 三处使用回差，例如降至 49% 减格、升至 52% 加格。5% 空电图标、低电量告警及关机判断仍直接读取 BMC 百分比。[电量估算与续航接口](hardware-and-firmware.md#背光与放电电量)
 
+通行证「设置 → 系统设置 → 日期和时间」提供手动设置和自动校时。C3 保时，D1s 启动时通过 `epnbmc time-sync` 导入有效时间。打开主菜单时左上角显示 `HH:MM`，时间无效时显示 `--:--`。电脑端 `epntool sync-time` 默认通过 BLE 遵循设备的自动校时设置，`--usb` 切换通道，`--force` 强制校时。[校时命令](../buildroot-next/package/epntool/README.md#日期和时间)
+
+系统运行中充电时，主界面右上角并排显示闪电和分档电池图标。[关机充电画面](boot-and-images.md#关机充电)由首级绘制。
+
 ## 界面和进程如何衔接
 
 1. [S01app](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/init.d/S01app) 在 `/root` 下启动监护循环，启动 srgncity 的 `app_720`。它在 SD 挂载任务结束后初始化干员目录；首次运行时，如 `quick_start` 可执行且 `/root/.epass/.quick_start_done` 不存在，先运行快速入门，再写标记并进入主界面。D1s 的 `quick_start` 通过 `/run/epass-quick-start` 识别首次启动，首帧提交成功后向 BMC 握手；向导依次展示操作指引、设备信息，并在时间设置前引导扫码下载管理器与配对手机（支持跳过后在设置中配对，配对并自动校时后直接跳过手动设时），随后再介绍播放页与各功能页面。设备设置、应用扫描日志等位于 `/root/.epass/`。
@@ -131,6 +135,12 @@ static bool edit_name(char name[49])
 3. [应用管理器](../drm_app_neo/src/apps/apps.c) 读取 `/run/epass-packages/catalog.json` 中选用的目录，再解析其中的 `appconfig.json`。手动安装目录 `/app`、`/sd/app` 由板端工具统一扫描。[解析器](../drm_app_neo/src/apps/apps_cfg_parse.c) 检查可执行入口和应用类型。包管理器统一检查平台、架构和 ABI，应用无需声明屏幕尺寸。`fg` 可由用户直接启动，`fg_ext` 由文件扩展名触发，`bg` 由主程序管理后台进程。在应用列表中，`fg_ext` 应用固定排在最底部并以灰色条目及分隔线与可启动应用区分，仍可选中并提示需通过文件管理器打开。两个可用的清单样例是[终端](../epass_applications/applications/terminal/appconfig.json)和[电子书阅读器](../epass_applications/applications/ebook_reader/appconfig.json)。
 4. 前台程序需要接管屏幕。主程序先准备 `/tmp/appstart`，退出并将控制权交回 S01app；监护循环收到退出码 `2` 后执行该脚本。前台程序返回后，循环重新启动主界面。开发独立应用时，显示和输入可复用 [HAL](../epass_applications/hal/include)，媒体界面可复用 [applications/common](../epass_applications/applications/common/CMakeLists.txt)。
 5. USB 管理服务有独立的 [S99usbaio](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/init.d/S99usbaio) 监护，等主界面或快速入门出现后延迟启动。BMC 文件请求走 [S98epnfiles](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/init.d/S98epnfiles) 启动的另一个进程。排查 USB 文件传输和 Wi-Fi 文件传输时应分别看对应服务。
+
+### 播放器与菜单切换
+
+D1s 速度档使用 128 行绘制缓冲、最多 256 KiB 的主菜单 C8 行缓存和 XTheadVector 加速。主页、功能页和干员前景通过整层滑动、淡入淡出完成交接。显示线程等隐藏提交生效后再重绘，切换时共用一张 C8 扫描缓冲。当前 USB 模式用勾标记，正在播放的干员用播放符号标记。
+
+在通行证「主菜单 → 05 文件」打开 MP3、WAV 或 FLAC 时，音乐播放器列出同目录歌曲，使用 TinyALSA 输出音频，并显示歌词和专辑封面。
 
 ### 干员通行证的入场与退场
 

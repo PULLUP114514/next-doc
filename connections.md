@@ -36,6 +36,10 @@ C3 经 `network_request` 接受 `net-ap`、`net-sta` 和带会话令牌的 `net-
 
 ## USB 管理与无线管理
 
+通行证「设置 → 连接与设备 → USB 模式」可预选下次连接使用的模式。服务在 FunctionFS 枚举后恢复 `/root/.epass/epass_usb_mode` 中的选择并显示选单。已有模式时，自动弹出的选单可返回或等 30 秒收起。D1s 拔线后 MUSB 可能仍报告 `configured`，[补丁 0035](../buildroot-next/board/rhodesisland/epass-next/patches/linux/0035-usb-gadget-expose-udc-frame-number.patch)提供帧计数供[服务](../usb_aio_handler/src/manager.c)判断断线，下一次枚举时再恢复模式。
+
+无线文件由 D1s 驱动 SPI0 时钟，通过 `/dev/epass-bmc-files` 交换数据。控制与小帧使用 24 MHz，大帧默认 32 MHz，每片载荷最多 4032 字节。客户端根据 C3 可用内存协商逻辑帧长，两端校验事务编号和 CRC。[epnfiles](../buildroot-next/board/rhodesisland/epass-next/src/epnfiles.c) 在逻辑写入完成 `fdatasync` 后回复。连续块之间先快速轮询，再按 1 ms 间隔等待。
+
 [USB 副屏脚本](../epass-remote-disp/usb.sh)持有 `/run/epass-usb-display.lock` 后调用 `usbaioctl display`。USB 服务释放控制器并进入 `DISPLAY`，期间拒绝切换功能。[接收进程](../epass-remote-disp/receiver.c)继承锁，父脚本异常退出时由内核终止接收进程。电脑断开连接不释放锁。脚本正常退出时自行拆除副屏 gadget，异常退出则由 USB 服务在取得锁后清理。USB 服务和副屏接收程序需配套更新，详见[恢复与测试](testing.md#usb-服务恢复与测试)。
 
 USB 和 Wi-Fi 设备信息包含 `platform=srgncity`、`arch=riscv64` 和 `model`。BLE 配对和管理信息使用 BMC 中同一份平台与型号。主机工具校时按平台和架构识别设备。型号供显示，配对和用户别名仍绑定 `device_id`。更改型号见[刷写指南](flashing.md#型号与平台)。

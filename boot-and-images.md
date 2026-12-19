@@ -9,6 +9,24 @@ ePass Next（srgncity）正常上电依次运行 **D1s BootROM → srgnboot → 
 3. 首级点屏，从 `boot` 分区头部读取 `dtbs.itb`，加载唯一节点 `fdt-srgncity` 并核对根属性 `srgn,platform`。面板参数在构建时合入设备树。完成启动画面交接处理后，首级将实际型号写入设备树根节点的 `model`。CH32 在读取设备树之前由 srgnboot 根据首级内的版本及摘要，按需从 BMC 经 SPI0 获取并更新。随后从 `opensbi` 分区装入 OpenSBI，从 `boot` 分区内偏移 1 MiB 处读取内核 FIT，将 Linux 解压到 `0x40200000`。首级把设备树及下一阶段入口交给 OpenSBI，由它进入 Linux。已点亮的屏幕通过设备树交接，到原生 DRM 图层就绪时切换。[设备树打包](../buildroot-next/board/rhodesisland/epass-next/scripts/mkdt.sh) · [首级与显示交接](../srgnboot/README.md)
 4. 正常启动的内核参数来自平台设备树的 `/chosen/bootargs`。内核按 `ubi.mtd` 顺序附接 rootfs 和 data，以只读方式挂载 `ubi0:rootfs`，执行 `init=/preinit`。[正常启动的设备树](../buildroot-next/board/rhodesisland/epass-next/devicetree/linux/base/epass-next.dtsi)
 
+## 关机充电
+
+本节适用于同时包含[关机唤醒](../epass_bmc/main/bmc_sleep.c)和[首级充电显示](../srgnboot/charge.c)的 BMC 应用。[构建与部署](workspace.md#联调首级和-bmc)需配套更新两者。实现来自 [BMC #1](https://github.com/rhodesepass/bmc_fw/pull/1) 和 [srgnboot #1](https://github.com/rhodesepass/srgnboot/pull/1)，流程说明整理自 [Buildroot #1](https://github.com/rhodesepass/buildroot-next/pull/1)。
+
+| 在通行证上的操作 | 设备行为 |
+| --- | --- |
+| 关机后插入外电 | C3 确认外电从无到有，给 D1s 上电。首级初始化 DDR、检查维护请求后直接绘制电量，跳过开机图、物理 NAND 和 Linux。 |
+| 插着线关机或充电画面已熄灭 | 持续供电不会反复亮屏。短按电源键可再看电量。 |
+| 充电画面亮起后短按 | 松手后重新计时 10 秒。 |
+| 等待 10 秒或拔线后连续检测到放电 2.5 秒 | 首级灭屏并请求关机。C3 接受后留出 300 ms 回应，再切断 D1s 电源。仍有外电时 BQ25601 继续充电。 |
+| 充电画面中长按电源键满 1.5 秒 | 动画消失后可松手。首级停止 XRGB 扫描，清理显示中断，重新初始化面板后显示开机画面、加载 FIT。切换时短暂黑屏，D1s 不复位。 |
+
+仅本轮启动的 BI01 文本追加独立一行 `charge=1`，NVS 和 `extracmd` 保持原值。首级每 250 ms 发送带 `CHRG` 的 GET，刷新 C3 的 30 秒超时。关屏时用普通 GET 取得 epoch，再发 `CHARGE_DONE`（op 9）。一旦接受，重发或 D1s 自行复位都不会推迟断电。只显示电量时不发 APP READY，保留启动失败计数。
+
+长按转开机时，C3 首次收到有效的开机画面状态后，撤销充电超时，拒绝迟到的关机请求，开始等待普通启动的 30 秒 READY。Linux 仍使用设备树中的 `init=/preinit`。[协议与恢复条件](../epass_bmc/README.md#关机充电显示) · [验收步骤](testing.md#关机充电)
+
+纯电池开机时，开机图亮起后即可松键，过早松键会取消启动。持续按满 5 秒进入齿轮救援。充电画面长按转开机后，先松键再发起下一次长按。
+
 ## BMC 启动信息
 
 eGON 偏移 `0x78` 是标识 `BI01`，随后的小端 32 位长度为 768。从 `0x80` 开始存放 UTF-8 文本，每行一个 `key=value`，以 NUL 结束，余下补零。原始镜像将该区域置零。完整文本通过 `/chosen/srgn,bootinfo` 传给 Linux。启动使用 `platform=srgncity`、`model`、`verbose` 和可选的 `extracmd`。型号只参与显示。硬件型号和用户给设备取的别名独立。BMC 还提供 `bmc_ble_mac`、`bmc_sta_mac`、`bmc_chip`、`bmc_version`、`bmc_idf_version`。BLE MAC 对应管理器使用的设备身份。
@@ -21,9 +39,11 @@ BMC 启动时生成一次配置和小端 32 位累加和。没有自定义图时
 
 BOE 启动画面的 0 档只显示居中 Logo，缺图时显示 `ePASS next`。1 档依次显示 SoC efuse、触控 Chip ID 和 UID、BMC 参数、FIT 和跳转地址。2 档从 chip 行开始滚动，触控标识在读取完成后追加到日志，后续包含 OpenSBI 的平台、域和 HART 输出，以及内核控制台级别允许的 printk。日志可以覆盖中间的图，顶部品牌和底部进度条始终留在窗口以外。内核启用屏幕 console 时从 printk 缓冲回放早期消息，在原生 DRM 首个可见图层接管前停止写屏。
 
+启动画面底部四段进度依次对应首级加载 FIT、OpenSBI 完成平台初始化、Linux 进入核心初始化、内核装入 PID 1。视频和原生界面的接管见[显示交接](linux.md#启动和显示交接)。
+
 srgnboot 通过 `/chosen/srgn,touch-signature` 将触控标识交给 Linux，内容为 8 位十六进制 Chip ID 和 24 位十六进制 UID 拼接成的字符串。每个寄存器按 8 位十六进制数输出。读取失败时省略该属性，开机继续。
 
-在板上打开主程序的「设置 → 启动选项」，可选择「仅显示 Logo」「标准信息」（默认）或「滚动日志」。左右滑动选择，轻触写入 BMC，长按取消。设置页同时标出本次开机实际使用的档位。关机再开机后应用新档位。
+在通行证上打开「设置 → 显示与外观 → 启动选项」，可选择「仅显示 Logo」「标准信息」（默认）或「滚动日志」。左右滑动选择，轻触写入 BMC，长按取消。设置页同时标出本次开机实际使用的档位。关机再开机后应用新档位。
 
 ## 根文件系统与用户数据
 

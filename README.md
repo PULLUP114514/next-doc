@@ -39,4 +39,5 @@ git clone https://github.com/rhodesepass/next-doc.git docs
 - **改菜单、播放器、独立应用或 USB 模式**：[用户态包与部署](applications.md)，其中包括[干员和应用的列表操作](applications.md#干员和应用的列表操作)。先找负责该行为的包，再确定构建和同步范围。
 - **改供电、触摸、BMC 通信或查板图**：[硬件与固件](hardware-and-firmware.md)。先确认板型，再对照设备树、引脚表和固件接口。
 - **改手机管理、无线文件或投屏**：[连接与客户端](connections.md)。从客户端沿数据路径找到 C3、Linux 服务或副屏接收器。
+- **修改内核或排查显示、视频和 DMA 问题**见 [D1s Linux 移植与驱动](linux.md)，包括 IOMMU、CMA、启动画面交接和外设驱动对照表。
 - **接手构建树或查规格**：[构建工作区](workspace.md) 和 [参考文件](references/README.md)。后者收录芯片手册、板型说明、发布配置及工位自检入口。

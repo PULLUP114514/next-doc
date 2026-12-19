@@ -30,7 +30,9 @@ epntool doctor
 
 `doctor` 检查主机侧的 xfel、dfu-util、usbaiohost、Python 依赖、tmux 与 BLE 适配器。USB 刷写需要能访问同一物理端口上重新枚举的 FEL、DFU 和刷写目标所需的桥接接口。BLE 控制另需 BlueZ，且首次使用 BLE 命令（`ota-ble`、`ota-wifi` 默认经 BLE 配网、`flash` 默认经 BLE 切 FEL、`info`、`monitor` 等）前须先运行 `epntool pair` 完成应用层配对（绑定凭据保存在 `~/.config/epass/ble-bonds.json`，权限 `0600`）。工具从当前目录取已配置的构建树，改过主机工具源码可用 `make host-epntool-reinstall` 更新已安装副本。[主机工具包](../buildroot-next/package/epntool/epntool.mk) · [BLE 配对与救援协议](../epass_bmc/docs/ble-pairing.md)
 
-在关机或启动未就绪态长按电源键 5 秒、上次 OTA 未完成、D1s 连续 3 次启动未达 `APP READY` 或发送 `rescue-bridge` 命令时，设备进入**统一齿轮救援态**：屏幕显示纯英文仿 BIOS 硬件信息、触发原因、黄色齿轮与恢复指引，同时保持有线 `uopbridge` USB 桥（可直接 `epntool flash`）与无线 BLE 救援在线（未配对设备执行 `epntool pair` 后 15 秒内短按 1 次电源键确认配对，再跑无线 OTA/调试）。在救援画面下再长按电源键 2 秒可安全断电关机。
+[关机充电](boot-and-images.md#关机充电)时，长按满 1.5 秒会转入普通启动。要进入救援，需在启动就绪前先松键再长按。
+
+在纯电池关机或普通启动未就绪态长按电源键 5 秒、上次 OTA 未完成、D1s 连续 3 次启动未达 `APP READY` 或发送 `rescue-bridge` 命令时，设备进入**统一齿轮救援态**：屏幕显示纯英文仿 BIOS 硬件信息、触发原因、黄色齿轮与恢复指引，同时保持有线 `uopbridge` USB 桥（可直接 `epntool flash`）与无线 BLE 救援在线（未配对设备执行 `epntool pair` 后 15 秒内短按 1 次电源键确认配对，再跑无线 OTA/调试）。在救援画面下再长按电源键 2 秒可安全断电关机。
 
 刷写前核对板型、物理 USB 端口和当前模式。例如用 `lsusb -t` 确认连接位置，APP 模式下用 `epntool usb devinfo` 查看设备信息。R0.5 和 F1C 的正常 USB 标识可能相同。D1s 原生 FEL 为 `1f3a:efe8`，`xfel version` 可核对 D1/F133。uopbridge 匹配 `1a86:8010` 及序列号 `D1S-C3-0001`，FEL 加载和齿轮救援使用相同标识。刷写器会优先选取已有的 FEL 或 uopbridge，并在模式切换后核对原物理端口。普通串口的 RTS/DTR 不参与复位或启动选择。[探测与目标选择](../buildroot-next/package/epntool/epntool.py) · [桥接识别](../buildroot-next/flasher/flash.py)
 
@@ -65,7 +67,7 @@ epntool usb devinfo
 - **空白板首刷**用 `epntool flash --manual-fel --bmc --model "ArkEPassNext R0.5" --dry-run`。从能由主机识别的 D1s 原生 FEL 开始，选择系统镜像、Logo、带 srgnboot 与 CH32 的 BMC 应用及 bootloader。当 ESP 分区表扇区全部为 FF 时，刷写器使用发布包中的分区表和初始 OTA 数据，把 BMC 安装到 ota_0 并执行回读。已有分区表时按设备布局定位活动应用槽。空白 ESP 首刷需要随包的 bootloader。[ESP 首刷和回读实现](../buildroot-next/flasher/flash_esp.py)
 - **三芯片出厂重置**先执行 `epntool flash --factory --dry-run`，确认产物后运行 `epntool flash --factory`。D1s 对 NAND 执行 scrub、重扫坏块并重装 opensbi、boot 和 rootfs。CH32 通过 WCH OpenOCD 全片擦除主 Flash、写入触控固件并回读整片。ESP 擦除整片 NOR，再写入并回读 bootloader、发布分区表、初始 OTA 数据、ota_0 的 BMC 应用和发布 Logo。Linux 用户数据、BMC 配置和板端 BLE 绑定都会清除。通过 BLE 使用设备前需要重新配对。
 
-出厂重置使用支持 USB 下载控制请求的 uopbridge 和 Buildroot 提供的 WCH OpenOCD。更新源码后在构建树运行 `make uopbridge-rebuild host-epntool-reinstall`，确保桥镜像和主机工具配套。需要手动进 FEL 时加 `--manual-fel`，在 DFU 完成后二次进入同一端口的 FEL。`--factory` 要求完整重装，和 `--only`、`--no-logo`、`--no-bmc`、`--no-bmc-bl` 互斥。
+工位可用 `--bridge-bin /path/to/bridge-srgncity.bin` 指定独立桥镜像。出厂重置使用支持 USB 下载控制请求的 uopbridge 和 Buildroot 提供的 WCH OpenOCD。更新源码后在构建树运行 `make uopbridge-rebuild host-epntool-reinstall`，确保桥镜像和主机工具配套。需要手动进 FEL 时加 `--manual-fel`，在 DFU 完成后二次进入同一端口的 FEL。`--factory` 要求完整重装，和 `--only`、`--no-logo`、`--no-bmc`、`--no-bmc-bl` 互斥。
 
 OpenOCD 打印 WCH-LinkE 版本后若在 `init` 报 `failed to connect with riscvchip`，说明 USB 桥已响应，CH32 的 SWIO 握手失败。若已识别 CH32，但后续报调试模块版本错误，检查是否用了带读槽时序修复的桥镜像。新版桥启用 D1s 指令和数据缓存，并为位间高电平和读取换向留出时间。如果仍失败，检查 D1s PG13 到侧键板 CH32 SWIO 的连通性，以及 PG6 复位线。OpenOCD 的双线调试提示是通用报错，板上使用单线 SWIO。
 

@@ -12,9 +12,15 @@
 
 - **D1s SPI0 ↔ C3**。D1s 是主机。上电时 C3 模拟 SPI NAND，向 D1s BootROM 提供内嵌的正常首级或救援首级（救援首级同样经 `BI01` 注入板级信息、BLE 标识与触发原因，显示纯英文 BIOS 风格硬件/原因/恢复指引及黄色齿轮并枚举 `uopbridge` USB 桥）。进入统一齿轮救援态后，C3 被动预置 `serve_fel` 并保持 BLE 救援态在线（置位 `RESCUE | PAIRABLE`），不再自行跳入 ESP ROM 下载；两层 RTC 恢复计数仅在 C3 自身早期连续崩溃 3 次时由 bootloader 兜底进入 ESP ROM 下载。Linux 接管后，`epass,bmc` 驱动复用这条总线做状态、控制、`ble_request`、文件、时间和数据流交换。运行期 SPI 出错时先区分是否已完成启动握手，以及问题发生在哪类请求。D1s SPI1 则连接存放系统镜像的实体 NAND。[首级服务](../epass_bmc/main/spl_nand.c) · [运行期 SPI](../epass_bmc/main/bmc_runtime.c) · [Linux 板级补丁](../buildroot-next/board/rhodesisland/epass-next/patches/linux) · [BLE 配对与救援协议](../epass_bmc/docs/ble-pairing.md)
 - **主机或手机 ↔ C3 ↔ Linux 文件系统**。Wi-Fi HTTP 文件请求经 C3、SPI、内核 `/dev/epass-bmc-files` 到 Linux 的 `epnfiles` 服务。加密 BLE 提供文件浏览、64 KiB 以内的普通文件传输及菜单设置读写。排查无线已连接但文件不可用时，可分别检查 C3 会话、Linux SPI 设备和 `S98epnfiles` 启动的进程。系统镜像升级走维护环境，有独立的传输实现。[无线文件协议](../epass_bmc/docs/wifi-files.md) · [设备端文件服务](../buildroot-next/board/rhodesisland/epass-next/src/epnfiles.c) · [服务启动脚本](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/init.d/S98epnfiles)
-- **D1s UART3 ↔ C3**。控制台在 `ttyS3`，115200 8N1。C3 转发 APP 串口，BLE 调试、控制、文件浏览与 OTA 均经 `0x0a` 应用层配对握手并由 AES-128-GCM 加密后访问，可分别读取 APP 控制台和 BMC 自身日志。复位和启动模式由板级控制路径处理，串口调试不要切换 RTS/DTR。[调试工具](../epass_bmc/tools/bmc_ble.py) · [BMC 串口与 BLE 服务](../epass_bmc/main/ble_debug.c) · [BLE 安全协议](../epass_bmc/docs/ble-pairing.md)
+- **D1s UART3 ↔ C3**。控制台在 `ttyS3`，8N1。早期首级、FEL 和维护使用 115200 baud。正常启动时，首级与 C3 在 SPI0 协商成功后将 Linux 控制台切到 500000 baud，协商失败则保留 115200。[切速握手](../srgnboot/maintenance.c) · [设备树更新](../srgnboot/payload.c)C3 转发 APP 串口，BLE 调试、控制、文件浏览与 OTA 均经 `0x0a` 应用层配对握手并由 AES-128-GCM 加密后访问，可分别读取 APP 控制台和 BMC 自身日志。复位和启动模式由板级控制路径处理，串口调试不要切换 RTS/DTR。[调试工具](../epass_bmc/tools/bmc_ble.py) · [BMC 串口与 BLE 服务](../epass_bmc/main/ble_debug.c) · [BLE 安全协议](../epass_bmc/docs/ble-pairing.md)
 - **C3 I²C ↔ BQ25601，C3 ADC ← 电池分压**。BMC 配置充电器并读取充电阶段和故障位，结合电池电压估算电量及充满时间。Linux 通过 SPI 获取同一快照，经 `/sys/class/power_supply/epass-bmc/` 提供给界面。排查充电时分别看输入限流设定、充电电流设定、芯片状态和 ADC 电压；需要实际电流时用仪表测量。[充电器驱动](../epass_bmc/main/bq25601.c) · [电量估算](../epass_bmc/main/bat_gauge.c)
 - **D1s I²C2 ↔ CH32**。总线为 100 kHz，从地址 `0x2a`，PG5 接低电平有效中断。协议 v1 使用 64 字节快照（寄存器 `0x00`）、序号及确认寄存器（`0x80`），位置范围 0–1023。修改帧格式须同步触控固件和 Linux 解码，Buildroot 在编译前会对照协议。调侧键先区分设备是否应答、快照序号是否推进、evdev 是否收到事件。[协议头](../buildroot-next/board/rhodesisland/epass-next/src/touch_protocol.h) · [构建时协议检查](../buildroot-next/package/ch32-touch-firmware/manifest.py)
+
+## 关机供电和触控恢复
+
+关机后，C3 记录 BQ25601 的外电状态。GPIO2 中断也可能来自充满或故障，C3 读取 REG08 的 PG 位并排除 OTG，确认插入外电才自动唤醒 D1s。接电时还可通过 GPIO0 电源键唤醒。显示结束后 C3 切断 APP 核心和主系统电源，等按键释放后进入深睡。判断[关机充电](boot-and-images.md#关机充电)是否工作，分别检查外电、电池充电状态和 D1s 供电。[唤醒判断](../epass_bmc/main/bmc_sleep.c) · [断电时序](../epass_bmc/main/bmc_runtime.c)
+
+进入普通启动后，首级通过 I²C 查询 FR4 侧键板版本，按需经 SPI0 从 BMC 获取 CH32 固件，校验、写入并重读版本。电脑端可用 `epntool package list` 查询触控版本和更新结果。工位使用 `host-wch-riscv-toolchain` 提供的 WCH OpenOCD 和 [uopbridge](../uopbridge/README.md) 进行整片回读，按桥的 USB 序号和位置选择目标。
 
 ## 背光与放电电量
 
