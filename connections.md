@@ -58,6 +58,8 @@ C3 扫描选频。已经运行的热点沿用原信道和会话。普通 Wi-Fi �
 
 USB 和 Wi-Fi 的干员包操作最终共用板端目录管理。主素材在 `/assets`，SD 素材在 `/sd/assets`，运行时索引在 `/run/epass-operators/catalog.json`。文件已经上传但主界面未出现新干员时，先查目标盘和索引里的条目，再查主程序是否在播放安全点载入新索引。[干员目录、缩略图与包管理接口](../buildroot-next/package/epass-operators/README.md)
 
+Android 管理器「设备 → 无线终端 → 逐字输入」按输入法已确认的文字发送。一次编辑同时确认候选字和开始下一段拼音时，立即发送已确认的部分。批量删除按 Unicode 码点数发送退格（`0x7f`），替换时先退格再发送新文字。终端根据 APP 串口回显定位闪烁光标，光标不写入可复制文本。开启「跟随输出」时，显示区域随光标移动。
+
 ### 无线上传的协议路径与落盘路径
 
 手机端 [WirelessFiles.writeAtomicFrom](../mobile_app/shared/src/commonMain/kotlin/cc/iccmc/epassnext/wireless/WirelessFiles.kt) 对 BLE 和 Wi-Fi 使用相同的上传流程。以写入 `/root/music/song.mp3` 为例，手机在协议中排他创建 `/root/music/.epass-upload-abcd`，分块写入、回读校验后请求同目录改名。C3 仍按[原有 BLE 规则](../epass_bmc/main/ble_files.h)检查临时名称和目标目录。手机与 BMC 均无需知道物理暂存位置。
