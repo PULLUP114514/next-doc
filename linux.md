@@ -135,7 +135,7 @@ NAND 启动后，板端运行 `sdmount mount` 可补建已挂载卡的 `app` 和
 
 旧版 SD 启动分区处理只在最后一个独立的 `root=` 参数为 `/dev/mmcblk0p2`，且 `/` 或 `/rom` 确实来自该分区时启用。分区布局与预期不符时停止初始化共享区。
 
-[主程序](../buildroot-next/package/epass_drm_app/0026-sd-format-bind-confirmation-to-diskseq.patch)在进入确认页时读取内核的磁盘序号，确认后复核并获取 `/var/run/sdmount.lock`。重新插拔、换卡、取不到序号或挂载锁被占用时，退出维护页，核对卡后再进入确认。维护页退出时释放挂载锁和热插拔保护。
+[主程序](https://github.com/rhodesepass/drm_app_neo/blob/ee8212f421651078d7d1785ec319628ac3000bed/src/system/sd_format.c)在进入确认页时读取内核的磁盘序号，确认后复核并获取 `/var/run/sdmount.lock`。重新插拔、换卡、取不到序号或挂载锁被占用时，退出维护页，核对卡后再进入确认。维护页退出时释放挂载锁和热插拔保护。
 
 主程序将 `--epass-diskseq` 传给 [BusyBox fdisk](../buildroot-next/board/rhodesisland/epass-next/patches/busybox/0001-check-disk-generation-before-formatting.patch) 和 [dosfstools mkfs.fat](../buildroot-next/board/rhodesisland/epass-next/patches/dosfstools/0001-check-disk-generation-before-formatting.patch)。两个工具对实际打开的写入描述符执行 `BLKGETDISKSEQ`，因此需要随主程序配套部署。旧工具不支持该参数会报错。分区操作开始后拔卡，原卡可能已被部分改写，停止操作无法回滚。
 

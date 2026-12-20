@@ -55,7 +55,7 @@ F1C 和 ePass Next 共用以下组件仓库。每个仓库保留同一条原始�
 手册中指向 GitHub 具体提交的源码链接对应包配方的原始源码。查看实际编入镜像的实现，还要核对包目录里的补丁和本地覆盖。检查发布版本时，在已配置的构建树里执行 `make -j8 BR2_PACKAGE_OVERRIDE_FILE= epass_applications epass_drm_app usb_aio_handler` 可跳过 `local.mk`。
 
 1. 在 [package/](../buildroot-next/package/) 找包的 `Config.in` 和 `.mk`。前者决定选择关系，后者定义源码、依赖、构建命令和安装位置。
-2. 若存在 `buildroot-next/local.mk`，检查其中的路径。设有 `*_OVERRIDE_SRCDIR` 的包从指定工作副本单向同步到 `output/build/<包名>-custom/`，跳过常规下载、解包和打补丁步骤。需要的补丁要在工作副本中落实。例如联调主 UI 时，要核对[擦身名册补丁](../buildroot-next/package/epass_drm_app/)是否已有等效改动。修改源码回到工作副本，勿在 `output/build/` 下直接改。[Buildroot 包规则](../buildroot-next/package/pkg-generic.mk)
+2. 若存在 `buildroot-next/local.mk`，检查其中的路径。设有 `*_OVERRIDE_SRCDIR` 的包从指定工作副本单向同步到 `output/build/<包名>-custom/`，跳过常规下载、解包和打补丁步骤。需要的补丁要在工作副本中落实。[主界面配方](../buildroot-next/package/epass_drm_app/epass_drm_app.mk)直接使用所选的 `drm_app_neo` 源码。发布时须核对锁定版本是否已包含擦身名册、恢复出厂和 SD 卡格式化修复。修改源码回到工作副本，勿在 `output/build/` 下直接改。[Buildroot 包规则](../buildroot-next/package/pkg-generic.mk)
 3. 触控固件默认使用包配方锁定的 Git 提交，下载需要仓库访问权限或已有源码缓存。若要使用工作区顶层的 `tp_fw/`，可在 `local.mk` 设置 `CH32_TOUCH_FIRMWARE_OVERRIDE_SRCDIR = $(TOPDIR)/../tp_fw`。要在这种情况下构建锁定版本，可运行 `make -j8 CH32_TOUCH_FIRMWARE_OVERRIDE_SRCDIR= ch32-touch-firmware`。[触控包定义](../buildroot-next/package/ch32-touch-firmware/ch32-touch-firmware.mk)
 4. `output/host/` 放工具链和主机工具，`output/staging/` 是交叉构建的 sysroot 入口，`output/target/` 是组装根文件系统的目录，`output/images/` 放镜像和发布清单。单个应用上板从 [用户态部署](applications.md) 进入；涉及内核、首级或 BMC 时按[镜像链路](boot-and-images.md)重新生成相应产物。
 

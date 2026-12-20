@@ -53,8 +53,8 @@ epntool package install hello --feed dist --scope app
 
 | 场景 | 实现与排查要点 |
 | --- | --- |
-| [无线网络](https://github.com/rhodesepass/drm_app_neo/blob/c69bac82364e2f7c203ef1ae5cf6690e9e000d88/src/ui_screens/screens/screen_wifi.c) | 使用 `IME_EDIT`，网络名称和密码分步编辑。初始语言为英文，密码框不允许中文。[配网流程](connections.md#设备配网和飞行模式) |
-| [擦身名片](https://github.com/rhodesepass/drm_app_neo/blob/c69bac82364e2f7c203ef1ae5cf6690e9e000d88/src/ui_screens/screens/screen_streetpass.c) | `IME_EDIT` 默认中文。昵称和签名按 UTF-8 字节计数，「完成」只更新草稿，选「保存名片」才写入设备。 |
+| [无线网络](https://github.com/rhodesepass/drm_app_neo/blob/ee8212f421651078d7d1785ec319628ac3000bed/src/ui_screens/screens/screen_wifi.c) | 使用 `IME_EDIT`，网络名称和密码分步编辑。初始语言为英文，密码框不允许中文。[配网流程](connections.md#设备配网和飞行模式) |
+| [擦身名片](https://github.com/rhodesepass/drm_app_neo/blob/ee8212f421651078d7d1785ec319628ac3000bed/src/ui_screens/screens/screen_streetpass.c) | `IME_EDIT` 默认中文。昵称和签名按 UTF-8 字节计数，「完成」只更新草稿，选「保存名片」才写入设备。 |
 | [板端终端](https://github.com/rhodesepass/epass-applications/blob/522369ce2dc1a692a7bbb6ee767cbb5c3aaac053/applications/terminal/src/main.c) | `IME_TERMINAL` 直接发送已确认的字符，libvterm 编码按键并处理会话回显。手机上的[无线终端](connections.md#无线终端和启动诊断)另有输入和光标逻辑。 |
 | [副屏控制菜单](https://github.com/rhodesepass/epass-remote-disp/blob/c621a959b123d18cc095bad6999aa2e1c74cb514/controls.c) | 收到视频后，短按机身键，选「输入字符」打开 `IME_HID`。按键立即发给主机，实际字符由主机键盘布局和输入法决定。 |
 
@@ -122,7 +122,7 @@ static bool edit_name(char name[49])
 
 | 要改的功能 | 包与代码入口 | 安装结果或使用方 |
 | --- | --- | --- |
-| 主页、干员展示、设置、文件管理、USB 选单、应用启动 | `epass_drm_app`，见 [drm_app_neo](https://github.com/rhodesepass/drm_app_neo/tree/c69bac82364e2f7c203ef1ae5cf6690e9e000d88/src) 和[配方](../buildroot-next/package/epass_drm_app/epass_drm_app.mk) | `/rom/usr/lib/epass/components/drm_app/` 下的 `app_720` 及 `res/` |
+| 主页、干员展示、设置、文件管理、USB 选单、应用启动 | `epass_drm_app`，见 [drm_app_neo](https://github.com/rhodesepass/drm_app_neo/tree/ee8212f421651078d7d1785ec319628ac3000bed/src) 和[配方](../buildroot-next/package/epass_drm_app/epass_drm_app.mk) | `/rom/usr/lib/epass/components/drm_app/` 下的 `app_720` 及 `res/` |
 | 终端、快速上手、音视频播放器、阅读器、游戏、网络公共库 | `epass_applications`，见[平台应用登记表](https://github.com/rhodesepass/epass-applications/blob/522369ce2dc1a692a7bbb6ee767cbb5c3aaac053/applications/CMakeLists.txt)和[配方](../buildroot-next/package/epass_applications/epass_applications.mk) | 构建目录为 `output/target/app/`，仅首次向导和无线副屏入口进入 `/rom/usr/lib/epass/apps/`，其余应用输出到 `output/images/apps/*.eppk`；`app_common` 静态库和头文件进入 staging，供其他包构建 |
 | 视频解码、旋转后处理与播放器诊断 | `srgnvdec`，见[库源码](https://github.com/rhodesepass/libsrgnvdec/tree/20c0e38ee0d227718accaa088f3fbf4b05227e21/src)和[配方](../buildroot-next/package/srgnvdec/srgnvdec.mk) | 主程序及媒体应用静态链接。D1s 配方选择 stable V4L2 stateless UAPI，启用 MP4、H.265 和 G2D 旋转；设备另装 `srgnvdec_play` |
 | USB 模式切换、设备管理接口、主机文件传输 | `usb_aio_handler`，见[设备端](https://github.com/rhodesepass/usb_aio_handler/tree/8b9a57a941617fa1d27fbb1d282b0b2003da6288/src)、[主机端](https://github.com/rhodesepass/usb_aio_handler/tree/8b9a57a941617fa1d27fbb1d282b0b2003da6288/pyhost)和[协议](https://github.com/rhodesepass/usb_aio_handler/blob/8b9a57a941617fa1d27fbb1d282b0b2003da6288/PROTOCOL.md) | 设备上 `/usr/sbin/usb_aio_handler` 管理 gadget，`usbaioctl` 本地控制；主机上 `usbaiohost` 通过 USB 通信。见 [USB 服务恢复与测试](testing.md#usb-服务恢复与测试) |
@@ -130,12 +130,12 @@ static bool edit_name(char name[49])
 | 干员目录、资源包与缩略图 | [epass-operators](../buildroot-next/package/epass-operators/src) | `epass-operators init` 建立目录，`watch` 跟踪变化；资源来自 `/assets` 与 `/sd/assets`，运行时缓存位于 `/run/epass-operators` |
 | 板端 BMC 命令、校时、无线文件服务、截图及硬件诊断 | [epass-tools 配方](../buildroot-next/package/epass-tools/epass-tools.mk)和[工具源码](../buildroot-next/board/rhodesisland/epass-next/src) | `epnbmc` 操作 BMC，`epnfiles` 处理文件与设备请求，`input-gesture` 回放触摸条与机身键输入，`epass-screenshot` 将当前 DRM 画面保存为 JPEG。`cedrus-probe`、`rot-probe`、`vectest` 用于硬件诊断 |
 | 字体缺字、图标子集、共享字体路径 | [epass-fonts 配方](../buildroot-next/package/epass-fonts/epass-fonts.mk) | 构建机按配置裁剪字体，设备从 `/usr/share/fonts/epass` 使用；staging 中提供 `epass-fonts.pc` |
-| 给运行中的主程序发送 IPC 请求 | [epassctl 配方](../buildroot-next/package/epassctl/epassctl.mk)、[主程序 IPC 处理](https://github.com/rhodesepass/drm_app_neo/blob/c69bac82364e2f7c203ef1ae5cf6690e9e000d88/src/apps/ipc_handler.c) | 设备端命令 `/usr/bin/epassctl` |
+| 给运行中的主程序发送 IPC 请求 | [epassctl 配方](../buildroot-next/package/epassctl/epassctl.mk)、[主程序 IPC 处理](https://github.com/rhodesepass/drm_app_neo/blob/ee8212f421651078d7d1785ec319628ac3000bed/src/apps/ipc_handler.c) | 设备端命令 `/usr/bin/epassctl` |
 | 从开发机识别设备、同步程序、刷写、OTA | [host-epntool](../buildroot-next/package/epntool/epntool.py)及[打包配方](../buildroot-next/package/epntool/epntool.mk) | 安装到 `output/host`；`epntool usb` 转交给主机端 `usbaiohost` |
 
 ### 擦身名册和无线副屏
 
-名册有两处写入入口。主程序在 `src/system/streetpass.c` 同步，[epnbmc pass-sync](../buildroot-next/board/rhodesisland/epass-next/src/epnbmc.c) 可在设备端主动同步。带[名册补丁](../buildroot-next/package/epass_drm_app/0001-streetpass-ack-only-persisted-batches.patch)的工作树由 `epass-tools` 向 staging 安装[共享校验和写入逻辑](../buildroot-next/board/rhodesisland/epass-next/src/epass_pass_inbox.h)。联调时同时检查这两处，验证[写入失败后的重试与确认](testing.md#擦身通信与名册同步)。
+名册有两处写入入口。主程序在 [streetpass.c](https://github.com/rhodesepass/drm_app_neo/blob/ee8212f421651078d7d1785ec319628ac3000bed/src/system/streetpass.c) 同步，[epnbmc pass-sync](../buildroot-next/board/rhodesisland/epass-next/src/epnbmc.c) 可在设备端主动同步。`epass-tools` 向 staging 安装两者共用的[校验和写入逻辑](../buildroot-next/board/rhodesisland/epass-next/src/epass_pass_inbox.h)。联调时同时检查这两处，验证[写入失败后的重试与确认](testing.md#擦身通信与名册同步)。
 
 配方锁定的[副屏接收器](https://github.com/rhodesepass/epass-remote-disp/blob/c621a959b123d18cc095bad6999aa2e1c74cb514/receiver.c)和[本地副屏](../packages/epass-remote-disp/receiver.c)均为 Wi-Fi 连接菜单分配两块 ARGB8888 缓冲区。LVGL 以 DIRECT 模式绘制，`flush_wifi_menu` 等最后一个脏区完成才同步切换 UI 图层。静态[等待画面](https://github.com/rhodesepass/epass-remote-disp/blob/c621a959b123d18cc095bad6999aa2e1c74cb514/waiting.c)仍用单缓冲。排查菜单闪烁时，分别观察滑动选项、连接提示和进入等待画面的过程。
 
@@ -149,7 +149,7 @@ static bool edit_name(char name[49])
 
 ## 主菜单中的设置
 
-[设置页](https://github.com/rhodesepass/drm_app_neo/blob/c69bac82364e2f7c203ef1ae5cf6690e9e000d88/src/ui_screens/screens/screen_settings.c)首屏保留返回主菜单和屏幕亮度，下面五个分类使用 Font Awesome 图标。选中分类时底部列出本机可用的项目，轻触进入并选中第一项功能。长按先取消当前编辑，再次长按返回上一级并保留原分类的焦点。也可以选中「返回设置」轻触返回。
+[设置页](https://github.com/rhodesepass/drm_app_neo/blob/ee8212f421651078d7d1785ec319628ac3000bed/src/ui_screens/screens/screen_settings.c)首屏保留返回主菜单和屏幕亮度，下面五个分类使用 Font Awesome 图标。选中分类时底部列出本机可用的项目，轻触进入并选中第一项功能。长按先取消当前编辑，再次长按返回上一级并保留原分类的焦点。也可以选中「返回设置」轻触返回。
 
 | 分类 | R0.5 上的项目 |
 | --- | --- |
@@ -159,7 +159,7 @@ static bool edit_name(char name[49])
 | 系统设置 | 日期和时间、低电量自动关机 |
 | 系统维护 | 系统与应用更新、格式化数据盘、恢复出厂、重启系统 |
 
-主菜单的[设备信息](https://github.com/rhodesepass/drm_app_neo/blob/c69bac82364e2f7c203ef1ae5cf6690e9e000d88/src/ui_screens/screens/screen_sysinfo.c)显示按当前负载估算至 0% 的续航，估算不可用时显示「—」。「内核版本」取 `uname` 的 release，与 `uname -r` 相同。若开启低电量自动关机，实际使用时间可能更短。[状态栏电池图标](https://github.com/rhodesepass/drm_app_neo/blob/c69bac82364e2f7c203ef1ae5cf6690e9e000d88/src/ui/battery_level.h)在 25%、50%、75% 三处使用回差，例如降至 49% 减格、升至 52% 加格。5% 空电图标、低电量告警及关机判断仍直接读取 BMC 百分比。[电量估算与续航接口](hardware-and-firmware.md#背光与放电电量)
+主菜单的[设备信息](https://github.com/rhodesepass/drm_app_neo/blob/ee8212f421651078d7d1785ec319628ac3000bed/src/ui_screens/screens/screen_sysinfo.c)显示按当前负载估算至 0% 的续航，估算不可用时显示「—」。「内核版本」取 `uname` 的 release，与 `uname -r` 相同。若开启低电量自动关机，实际使用时间可能更短。[状态栏电池图标](https://github.com/rhodesepass/drm_app_neo/blob/ee8212f421651078d7d1785ec319628ac3000bed/src/ui/battery_level.h)在 25%、50%、75% 三处使用回差，例如降至 49% 减格、升至 52% 加格。5% 空电图标、低电量告警及关机判断仍直接读取 BMC 百分比。[电量估算与续航接口](hardware-and-firmware.md#背光与放电电量)
 
 通行证「设置 → 系统设置 → 日期和时间」提供手动设置和自动校时。C3 保时，D1s 启动时通过 `epnbmc time-sync` 导入有效时间。打开主菜单时左上角显示 `HH:MM`，时间无效、读取失败或设时失败时显示 `--:--`，下次校时成功后恢复。电脑端 `epntool sync-time` 默认通过 BLE 遵循设备的自动校时设置，`--usb` 切换通道，`--force` 强制校时。[校时命令](../buildroot-next/package/epntool/README.md#日期和时间)
 
@@ -168,8 +168,8 @@ static bool edit_name(char name[49])
 ## 界面和进程如何衔接
 
 1. [S01app](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/init.d/S01app) 在 `/root` 下启动监护循环，启动 srgncity 的 `app_720`。它在 SD 挂载任务结束后初始化干员目录；首次运行时，如 `quick_start` 可执行且 `/root/.epass/.quick_start_done` 不存在，先运行快速上手。只有末页确认后才写完成标记，未确认则下次开机重试。D1s 的 `quick_start` 通过 `/run/epass-quick-start` 识别首次启动，首帧提交成功后向 BMC 握手；向导依次展示操作指引、设备信息，并在时间设置前引导扫码下载管理器与配对手机（支持跳过后在设置中配对，配对并自动校时后直接跳过手动设时），随后再介绍播放页与各功能页面。设备设置、应用扫描日志等位于 `/root/.epass/`。
-2. [主程序入口](https://github.com/rhodesepass/drm_app_neo/blob/c69bac82364e2f7c203ef1ae5cf6690e9e000d88/src/main.c) 创建 DRM 图层、播放器、叠加层和应用管理器。[driver](https://github.com/rhodesepass/drm_app_neo/tree/c69bac82364e2f7c203ef1ae5cf6690e9e000d88/src/driver) 对接 DRM 与 evdev，[render](https://github.com/rhodesepass/drm_app_neo/tree/c69bac82364e2f7c203ef1ae5cf6690e9e000d88/src/render) 负责视频缓冲、调色板与 LVGL 显示，[ui_screens](https://github.com/rhodesepass/drm_app_neo/tree/c69bac82364e2f7c203ef1ae5cf6690e9e000d88/src/ui_screens) 组织设置和文件管理等页面。视频层使用 NV12，叠加层模式由编译配置选择。
-3. [应用管理器](https://github.com/rhodesepass/drm_app_neo/blob/c69bac82364e2f7c203ef1ae5cf6690e9e000d88/src/apps/apps.c) 读取 `/run/epass-packages/catalog.json` 中选用的目录，再解析其中的 `appconfig.json`。手动安装目录 `/app`、`/sd/app` 由板端工具统一扫描。[解析器](https://github.com/rhodesepass/drm_app_neo/blob/c69bac82364e2f7c203ef1ae5cf6690e9e000d88/src/apps/apps_cfg_parse.c) 检查可执行入口和应用类型。包管理器统一检查平台、架构和 ABI，应用无需声明屏幕尺寸。`fg` 可由用户直接启动，`fg_ext` 由文件扩展名触发，`bg` 由主程序管理后台进程。在应用列表中，`fg_ext` 应用固定排在最底部并以灰色条目及分隔线与可启动应用区分，仍可选中并提示需通过文件管理器打开。两个可用的清单样例是[终端](https://github.com/rhodesepass/epass-applications/blob/522369ce2dc1a692a7bbb6ee767cbb5c3aaac053/applications/terminal/appconfig.json)和[电子书阅读器](https://github.com/rhodesepass/epass-applications/blob/522369ce2dc1a692a7bbb6ee767cbb5c3aaac053/applications/ebook_reader/appconfig.json)。
+2. [主程序入口](https://github.com/rhodesepass/drm_app_neo/blob/ee8212f421651078d7d1785ec319628ac3000bed/src/main.c) 创建 DRM 图层、播放器、叠加层和应用管理器。[driver](https://github.com/rhodesepass/drm_app_neo/tree/ee8212f421651078d7d1785ec319628ac3000bed/src/driver) 对接 DRM 与 evdev，[render](https://github.com/rhodesepass/drm_app_neo/tree/ee8212f421651078d7d1785ec319628ac3000bed/src/render) 负责视频缓冲、调色板与 LVGL 显示，[ui_screens](https://github.com/rhodesepass/drm_app_neo/tree/ee8212f421651078d7d1785ec319628ac3000bed/src/ui_screens) 组织设置和文件管理等页面。视频层使用 NV12，叠加层模式由编译配置选择。
+3. [应用管理器](https://github.com/rhodesepass/drm_app_neo/blob/ee8212f421651078d7d1785ec319628ac3000bed/src/apps/apps.c) 读取 `/run/epass-packages/catalog.json` 中选用的目录，再解析其中的 `appconfig.json`。手动安装目录 `/app`、`/sd/app` 由板端工具统一扫描。[解析器](https://github.com/rhodesepass/drm_app_neo/blob/ee8212f421651078d7d1785ec319628ac3000bed/src/apps/apps_cfg_parse.c) 检查可执行入口和应用类型。包管理器统一检查平台、架构和 ABI，应用无需声明屏幕尺寸。`fg` 可由用户直接启动，`fg_ext` 由文件扩展名触发，`bg` 由主程序管理后台进程。在应用列表中，`fg_ext` 应用固定排在最底部并以灰色条目及分隔线与可启动应用区分，仍可选中并提示需通过文件管理器打开。两个可用的清单样例是[终端](https://github.com/rhodesepass/epass-applications/blob/522369ce2dc1a692a7bbb6ee767cbb5c3aaac053/applications/terminal/appconfig.json)和[电子书阅读器](https://github.com/rhodesepass/epass-applications/blob/522369ce2dc1a692a7bbb6ee767cbb5c3aaac053/applications/ebook_reader/appconfig.json)。
 4. 前台程序需要接管屏幕。主程序先准备 `/tmp/appstart`，退出并将控制权交回 S01app；监护循环收到退出码 `2` 后执行该脚本。前台程序返回后，循环重新启动主界面。主程序退出码 `0` 结束循环，`1` 等待 2 秒再试，`3` 请求关机，`6` 启动 `epass-remote-disp --wifi-managed`。开发独立应用时，显示和输入可复用 [HAL](https://github.com/rhodesepass/epass-applications/tree/522369ce2dc1a692a7bbb6ee767cbb5c3aaac053/hal/include)，媒体界面可复用 [applications/common](https://github.com/rhodesepass/epass-applications/blob/522369ce2dc1a692a7bbb6ee767cbb5c3aaac053/applications/common/CMakeLists.txt)。
 5. USB 管理服务有独立的 [S99usbaio](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/init.d/S99usbaio) 监护，等主界面或快速上手出现后延迟启动。BMC 文件请求走 [S98epnfiles](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/init.d/S98epnfiles) 启动的另一个进程。排查 USB 文件传输和 Wi-Fi 文件传输时应分别看对应服务。
 
@@ -191,7 +191,7 @@ D1s 速度档使用 128 行绘制缓冲、最多 256 KiB 的主菜单 C8 行缓�
 
 覆盖干员素材中断时，先保留正式目录和 `.epass-operators-<批次号>`。如果正式目录缺失，启动恢复会还原 `.original`。如果正式目录仍在，系统核对 UUID、上传清单、文件长度、摘要和循环视频，全部通过才移除备份。校验失败时保留两份目录，按[覆盖中断后的恢复](../buildroot-next/package/epass-operators/README.md#覆盖中断后的恢复)处理。
 
-在素材的 `epconfig.json` 中用 `overlay.type` 选择通行证。[主程序](https://github.com/rhodesepass/drm_app_neo/blob/c69bac82364e2f7c203ef1ae5cf6690e9e000d88/src/overlay/opinfo.c)等待 `overlay.options.appear_time` 指定的微秒数，再播放 **3 秒**入场。切换干员时，屏幕上可见的旧通行证用 **0.5 秒**退场，同时预载下一位干员的素材，随后播放新素材的 `transition_in`。入场中途切换时直接从当前画面退场。
+在素材的 `epconfig.json` 中用 `overlay.type` 选择通行证。[主程序](https://github.com/rhodesepass/drm_app_neo/blob/ee8212f421651078d7d1785ec319628ac3000bed/src/overlay/opinfo.c)等待 `overlay.options.appear_time` 指定的微秒数，再播放 **3 秒**入场。切换干员时，屏幕上可见的旧通行证用 **0.5 秒**退场，同时预载下一位干员的素材，随后播放新素材的 `transition_in`。入场中途切换时直接从当前画面退场。
 
 | `overlay.type` | 素材和入场 | 退场 |
 |---|---|---|
@@ -219,7 +219,7 @@ D1s 速度档使用 128 行绘制缓冲、最多 256 KiB 的主菜单 C8 行缓�
 
 ### 通行证图标尺寸
 
-以下为 720×1280 屏幕的实际像素，宽×高。建议使用透明 PNG，去除无用留白。图库每种图案保留一份原图。Web 和 Android 按字段的目标尺寸等比缩放、居中补透明边。明日方舟右下 Logo 按右下角对齐，只缩小超出上限的图片，不补边。[配置](https://github.com/rhodesepass/drm_app_neo/blob/c69bac82364e2f7c203ef1ae5cf6690e9e000d88/src/config.h) 的 `UI_SCALE` 为 2，[资料模板](https://github.com/rhodesepass/drm_app_neo/blob/c69bac82364e2f7c203ef1ae5cf6690e9e000d88/src/overlay/pass_cards.c) 将图片等比居中放进下表的框。明日方舟单独按图片原生尺寸绘制。
+以下为 720×1280 屏幕的实际像素，宽×高。建议使用透明 PNG，去除无用留白。图库每种图案保留一份原图。Web 和 Android 按字段的目标尺寸等比缩放、居中补透明边。明日方舟右下 Logo 按右下角对齐，只缩小超出上限的图片，不补边。[配置](https://github.com/rhodesepass/drm_app_neo/blob/ee8212f421651078d7d1785ec319628ac3000bed/src/config.h) 的 `UI_SCALE` 为 2，[资料模板](https://github.com/rhodesepass/drm_app_neo/blob/ee8212f421651078d7d1785ec319628ac3000bed/src/overlay/pass_cards.c) 将图片等比居中放进下表的框。明日方舟单独按图片原生尺寸绘制。
 
 | 模板 | 图标或职业 | Logo |
 |---|---|---|
@@ -234,11 +234,11 @@ D1s 速度档使用 128 行绘制缓冲、最多 256 KiB 的主菜单 C8 行缓�
 | 鸣潮 | 64×64 | 168×86 |
 | 弹丸论破 V3 | 76×76 | 164×96 |
 
-[明日方舟](https://github.com/rhodesepass/drm_app_neo/blob/c69bac82364e2f7c203ef1ae5cf6690e9e000d88/src/overlay/opinfo.c) 的职业图标从 (140, 1050) 开始绘制，横条从 y=1154 开始。右下 Logo 距右、下边缘各 20 像素，绘制范围受三角渐变限制。224×112 的左上角仍在三角形内，240×120 会裁掉左上角。其他主题详见[舞台与书签](https://github.com/rhodesepass/drm_app_neo/blob/c69bac82364e2f7c203ef1ae5cf6690e9e000d88/src/overlay/pass_stage.c)、[星轨与星盘](https://github.com/rhodesepass/drm_app_neo/blob/c69bac82364e2f7c203ef1ae5cf6690e9e000d88/src/overlay/pass_celestial.c)、[录像带与共鸣](https://github.com/rhodesepass/drm_app_neo/blob/c69bac82364e2f7c203ef1ae5cf6690e9e000d88/src/overlay/pass_signal.c)、[编号盘](https://github.com/rhodesepass/drm_app_neo/blob/c69bac82364e2f7c203ef1ae5cf6690e9e000d88/src/overlay/pass_verdict.c)。
+[明日方舟](https://github.com/rhodesepass/drm_app_neo/blob/ee8212f421651078d7d1785ec319628ac3000bed/src/overlay/opinfo.c) 的职业图标从 (140, 1050) 开始绘制，横条从 y=1154 开始。右下 Logo 距右、下边缘各 20 像素，绘制范围受三角渐变限制。224×112 的左上角仍在三角形内，240×120 会裁掉左上角。其他主题详见[舞台与书签](https://github.com/rhodesepass/drm_app_neo/blob/ee8212f421651078d7d1785ec319628ac3000bed/src/overlay/pass_stage.c)、[星轨与星盘](https://github.com/rhodesepass/drm_app_neo/blob/ee8212f421651078d7d1785ec319628ac3000bed/src/overlay/pass_celestial.c)、[录像带与共鸣](https://github.com/rhodesepass/drm_app_neo/blob/ee8212f421651078d7d1785ec319628ac3000bed/src/overlay/pass_signal.c)、[编号盘](https://github.com/rhodesepass/drm_app_neo/blob/ee8212f421651078d7d1785ec319628ac3000bed/src/overlay/pass_verdict.c)。
 
-从 `bangdream` 到 `danganronpa_v3` 的七套模板在 `overlay.options` 中共用 `name`、`alias`、`group`、`role`、`code`、`tag`、`quote`、`detail`、`rating` 和 `color`。只填正数 `appear_time` 即可使用顶层素材名。可选的 `options.icon` 和 `options.logo` 分别读取包内小图标和标志，顶层 `icon` 仍为干员列表缩略图。字段用途见[七套主题通行证](https://github.com/rhodesepass/drm_app_neo/blob/c69bac82364e2f7c203ef1ae5cf6690e9e000d88/docs/overlay_elements.md#七套主题通行证)。只有显式选择对应 `type` 才会启用它们。
+从 `bangdream` 到 `danganronpa_v3` 的七套模板在 `overlay.options` 中共用 `name`、`alias`、`group`、`role`、`code`、`tag`、`quote`、`detail`、`rating` 和 `color`。只填正数 `appear_time` 即可使用顶层素材名。可选的 `options.icon` 和 `options.logo` 分别读取包内小图标和标志，顶层 `icon` 仍为干员列表缩略图。字段用途见[七套主题通行证](https://github.com/rhodesepass/drm_app_neo/blob/ee8212f421651078d7d1785ec319628ac3000bed/docs/overlay_elements.md#七套主题通行证)。只有显式选择对应 `type` 才会启用它们。
 
-[素材解析器](https://github.com/rhodesepass/drm_app_neo/blob/c69bac82364e2f7c203ef1ae5cf6690e9e000d88/src/prts/operators.c)也识别现有包的明确标记。`image` 包的顶层 `description` 为 `Blue Archive.`、`Blue Archive` 或以 `Blue Archive - ` 开头时使用 `bluearchive`。`arknights` 包的 `options.top_left_rhodes` 为 `ENDFIELD TALOS-II` 或 `ENDFILED TALOS-II` 时使用 `endfield`，允许末尾空格和制表符。素材包保持原样。新包建议直接声明类型，详见[通行证配置示例](https://github.com/rhodesepass/drm_app_neo/blob/c69bac82364e2f7c203ef1ae5cf6690e9e000d88/docs/overlay_elements.md#通行证配置示例)。
+[素材解析器](https://github.com/rhodesepass/drm_app_neo/blob/ee8212f421651078d7d1785ec319628ac3000bed/src/prts/operators.c)也识别现有包的明确标记。`image` 包的顶层 `description` 为 `Blue Archive.`、`Blue Archive` 或以 `Blue Archive - ` 开头时使用 `bluearchive`。`arknights` 包的 `options.top_left_rhodes` 为 `ENDFIELD TALOS-II` 或 `ENDFILED TALOS-II` 时使用 `endfield`，允许末尾空格和制表符。素材包保持原样。新包建议直接声明类型，详见[通行证配置示例](https://github.com/rhodesepass/drm_app_neo/blob/ee8212f421651078d7d1785ec319628ac3000bed/docs/overlay_elements.md#通行证配置示例)。
 
 结构化 `bluearchive` 不填 `image`。校徽、社团徽标和作品标志只取自素材包的 `school_logo`、`club_logo`、`logo` 相对路径，固件不携带学生徽标库。学校和社团可只填文字，右下标志缺省时留空。文字使用共享的思源黑体 SC Regular，缺字用中点替代。首次部署该版本时同时更新 `epass_drm_app` 和 `epass-fonts` 的 `/usr/share/fonts/epass/SourceHanSansSC-Regular.otf`。仅同步主程序不会更新共享字体。
 

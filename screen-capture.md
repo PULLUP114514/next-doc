@@ -40,13 +40,13 @@ epntool usb get /tmp/menu-check.jpg ./menu-check.jpg
 
 3. 打开 `menu-capture/screen.png`。想查单层时打开同目录的 `screen.json`，用 `plane` 对应到 `screen-<plane>.raw`。宽高是缓冲尺寸，`pitch` 是每行字节数。屏幕上的位置和大小看 `CRTC_X/Y/W/H`，被选中的源区域看 16.16 定点数 `SRC_X/Y/W/H`。
 
-脚本先把抓取工具交叉编译为 RISC-V 可执行文件，检查 USB 目标型号，再上传到设备新建的 `/tmp/epass-screen.*`。它按 DSI 连接器找 DRM card，读取活动图层、属性与调色板，取回文件后清理本次临时目录。应用继续运行。传输中拔线可能留下该临时目录。[主机脚本](tools/capture-screen.py) · [板端抓取源码](https://github.com/rhodesepass/drm_app_neo/blob/c69bac82364e2f7c203ef1ae5cf6690e9e000d88/tools/spine/drm_snapshot.c)
+脚本先把抓取工具交叉编译为 RISC-V 可执行文件，检查 USB 目标型号，再上传到设备新建的 `/tmp/epass-screen.*`。它按 DSI 连接器找 DRM card，读取活动图层、属性与调色板，取回文件后清理本次临时目录。应用继续运行。传输中拔线可能留下该临时目录。[主机脚本](tools/capture-screen.py) · [板端抓取源码](https://github.com/rhodesepass/drm_app_neo/blob/ee8212f421651078d7d1785ec319628ac3000bed/tools/spine/drm_snapshot.c)
 
 ## 合成时实际读了什么
 
 - **RGB565、XRGB8888、ARGB8888** 直接取 framebuffer 色值。DRM FourCC 在 JSON 中存为整数，按小端拆成四个字符分别为 `RG16`、`XR24`、`AR24`。只导出 RGB565 会漏掉其他图层上的弹窗、文字或状态栏。
 - **C8** 的每个字节是调色板索引。工具同时读取 `/sys/devices/platform/soc/5100000.mixer/palette` 的 1024 字节驱动影子副本，主机用 256 项小端 ARGB 展开为 RGBA。应保留同次抓取的 `screen.palette`，界面切换可能更换调色板。[内核调色板接口实现](../buildroot-next/board/rhodesisland/epass-next/patches/linux/0010-drm-sun4i-support-indexed-C8-layers-on-the-D1-T113-D.patch)
-- **NV12** 读取同一线性缓冲内的 Y 平面与交错 UV 平面，主机按源裁切、目标大小、`zpos` 和图层透明度合成 720×1280 画面。当前解码器按有限范围 BT.601/709 转色，用双线性插值模拟缩放。其他色彩范围、显示硬件的缩放细节和像素混合规则可能造成色差。图层和调色板逐个读取，动画或翻页期间可能合成到不同时刻的内容。[电脑端解码器](https://github.com/rhodesepass/drm_app_neo/blob/c69bac82364e2f7c203ef1ae5cf6690e9e000d88/tools/spine/decode_snapshot.py)
+- **NV12** 读取同一线性缓冲内的 Y 平面与交错 UV 平面，主机按源裁切、目标大小、`zpos` 和图层透明度合成 720×1280 画面。当前解码器按有限范围 BT.601/709 转色，用双线性插值模拟缩放。其他色彩范围、显示硬件的缩放细节和像素混合规则可能造成色差。图层和调色板逐个读取，动画或翻页期间可能合成到不同时刻的内容。[电脑端解码器](https://github.com/rhodesepass/drm_app_neo/blob/ee8212f421651078d7d1785ec319628ac3000bed/tools/spine/decode_snapshot.py)
 
 ## 只在电脑上验证或重新出图
 

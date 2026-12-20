@@ -32,10 +32,10 @@ epntool usb exec input-gesture /dev/input/event0 tap
 - `next`、`prev` 从中点向正、负方向移动量程的五分之一。主界面将坐标归一到 0–1023，每移动 160 触发一格；开启反向设置会对调导航方向。
 - `tap` 发送有效接触并在约 80 ms 后释放，在普通菜单相当于确认。`hold` 保持约 800 ms，适用于 600 ms 的普通长按；主界面某些页面另有 1200 ms 动作。工具在执行长按前等待一次真实驱动的空闲释放帧，以免下一次 1 秒空闲轮询截断手势；请松开触摸条，等待超时会返回错误。
 - `epntool usb exec input-gesture /dev/input/event1 side` 发送机身键短按。主界面在 350 ms 双击窗口结束后处理单击。独立应用会自行解释机身键，例如副屏用它打开控制菜单，退出还要选中并确认相应菜单项。
-- CH32 触摸条的一帧包含位置 `EV_ABS/ABS_X`、状态 `EV_ABS/ABS_MISC`、接触 `EV_KEY/BTN_TOUCH`，最后用 `EV_SYN/SYN_REPORT` 提交。有效单点状态为 1，释放时状态和接触清零。主程序把具备独立导航键的按键设备上的 `KEY_1/2/3/4` 分别映射为左、右、确认、返回；对 CH32 设备走触摸分支，应注入完整触摸帧。[主界面输入后端](https://github.com/rhodesepass/drm_app_neo/blob/c69bac82364e2f7c203ef1ae5cf6690e9e000d88/src/driver/key_enc_evdev.c) · [手势阈值](https://github.com/rhodesepass/drm_app_neo/blob/c69bac82364e2f7c203ef1ae5cf6690e9e000d88/src/driver/input_gestures.h) · [独立应用输入 HAL](https://github.com/rhodesepass/epass-applications/blob/522369ce2dc1a692a7bbb6ee767cbb5c3aaac053/hal/src/hal_input.c)
+- CH32 触摸条的一帧包含位置 `EV_ABS/ABS_X`、状态 `EV_ABS/ABS_MISC`、接触 `EV_KEY/BTN_TOUCH`，最后用 `EV_SYN/SYN_REPORT` 提交。有效单点状态为 1，释放时状态和接触清零。主程序把具备独立导航键的按键设备上的 `KEY_1/2/3/4` 分别映射为左、右、确认、返回；对 CH32 设备走触摸分支，应注入完整触摸帧。[主界面输入后端](https://github.com/rhodesepass/drm_app_neo/blob/ee8212f421651078d7d1785ec319628ac3000bed/src/driver/key_enc_evdev.c) · [手势阈值](https://github.com/rhodesepass/drm_app_neo/blob/ee8212f421651078d7d1785ec319628ac3000bed/src/driver/input_gestures.h) · [独立应用输入 HAL](https://github.com/rhodesepass/epass-applications/blob/522369ce2dc1a692a7bbb6ee767cbb5c3aaac053/hal/src/hal_input.c)
 
 ## 判断菜单切换是否成功
 
-测试 USB 选单时先运行 `epntool usb exec usbaioctl status`。管理接口处在选择状态时可见 `state=ASKING func=epass`；再用 `epassctl ui get_screen` 或屏幕确认菜单已出现。选项随功能和连接状态生成，按当前高亮和列表逐项导航。[USB 选单](https://github.com/rhodesepass/drm_app_neo/blob/c69bac82364e2f7c203ef1ae5cf6690e9e000d88/src/ui_screens/screens/screen_usbselect.c)
+测试 USB 选单时先运行 `epntool usb exec usbaioctl status`。管理接口处在选择状态时可见 `state=ASKING func=epass`；再用 `epassctl ui get_screen` 或屏幕确认菜单已出现。选项随功能和连接状态生成，按当前高亮和列表逐项导航。[USB 选单](https://github.com/rhodesepass/drm_app_neo/blob/ee8212f421651078d7d1785ec319628ac3000bed/src/ui_screens/screens/screen_usbselect.c)
 
 进入 USB 副屏会切换 gadget，原来的 USB 管理命令随即失去连接。要观察切换过程，可以提前打开 BMC 转发的 D1s UART 控制台，在那边核对 `cat /tmp/appstart`、`pidof epass-remote-disp`，直接运行 `input-gesture`。主机结束共享后副屏会回到等待页；从机身菜单退出副屏、回到管理功能并重新确认设备身份后，再执行 `epntool usb devinfo`。普通前台应用也应先查对应 PID 或屏幕；`epassctl ui get_screen` 需要主程序正在运行。[连接方式](connections.md) · [副屏操作](../packages/epass-remote-disp/README.md)

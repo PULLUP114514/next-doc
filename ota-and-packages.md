@@ -165,7 +165,7 @@ tar -tzf "$ARCHIVE"
 
 ### 防止系统自己产生旧副本
 
-[应用扫描器](https://github.com/rhodesepass/drm_app_neo/blob/c69bac82364e2f7c203ef1ae5cf6690e9e000d88/src/apps/apps_cfg_parse.c) 在 D1s 上只读检查入口，避免无条件 chmod 导致整文件复制到 upper。[sync-apps](../buildroot-next/package/epntool/epntool.py) 上传到 `/usr/local/epass-debug/`，调试覆盖会标出来源，可用 `epntool package clear-debug` 撤销，rootfs 换版时自动隔离。构建时重新安装应用前会清理目标应用目录，避免已删除应用残留。
+[应用扫描器](https://github.com/rhodesepass/drm_app_neo/blob/ee8212f421651078d7d1785ec319628ac3000bed/src/apps/apps_cfg_parse.c) 在 D1s 上只读检查入口，避免无条件 chmod 导致整文件复制到 upper。[sync-apps](../buildroot-next/package/epntool/epntool.py) 上传到 `/usr/local/epass-debug/`，调试覆盖会标出来源，可用 `epntool package clear-debug` 撤销，rootfs 换版时自动隔离。构建时重新安装应用前会清理目标应用目录，避免已删除应用残留。
 
 ## 三、统一清单与版本选择
 
@@ -196,7 +196,7 @@ tar -tzf "$ARCHIVE"
 1. 先排除缺文件、校验失败、硬件或 ABI 不匹配的候选。用 ROM 清单中的 ID、包名、类型和应用 UUID 识别系统更新关系，用 `appconfig.json` 的 UUID 识别应用。格式字段 `version` 不参与软件版本比较。软件包版本采用 apk 语义，构建时一并校验 `app_ver`。
 2. 系统包只接受匹配的 NAND 更新。默认选择兼容的较高版本，同版优先 ROM。用户明确确认后允许使用低于 ROM 的系统包，选择记录绑定 rootfs 标识、ROM 版本、包名和目标版本。卸载更新后直接使用 ROM。保留被取代的安装记录，清理时经 apk 检查依赖并卸载，禁止直接删包目录。
 3. 用户包或手动应用与系统包 UUID 冲突时，保留文件并在管理页标出来源，不自动覆盖或替代系统入口。同一用户应用跨盘重复时，沿用用户明确选择，未选择时优先 NAND。拔卡后不把操作转移到另一副本。
-4. 使用选定版本的完整目录启动程序，图标、清单、可执行文件和资源取自同一份包。主界面和服务由监督脚本读取选择结果。[应用启动器](https://github.com/rhodesepass/drm_app_neo/blob/c69bac82364e2f7c203ef1ae5cf6690e9e000d88/src/apps/apps.c) 负责显示、启动和管理进程。启动早期保留能直接运行的 ROM 主界面与首次向导，包数据库或 SD 异常不阻塞它们。
+4. 使用选定版本的完整目录启动程序，图标、清单、可执行文件和资源取自同一份包。主界面和服务由监督脚本读取选择结果。[应用启动器](https://github.com/rhodesepass/drm_app_neo/blob/ee8212f421651078d7d1785ec319628ac3000bed/src/apps/apps.c) 负责显示、启动和管理进程。启动早期保留能直接运行的 ROM 主界面与首次向导，包数据库或 SD 异常不阻塞它们。
 
 以无线副屏入口的更新为例，假设没有调试覆盖。
 

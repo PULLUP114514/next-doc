@@ -36,7 +36,7 @@ Windows 下 `ePass Web Bridge` 的 USB 2.00 全速设备描述符和 Microsoft O
 
 ## 设备配网和飞行模式
 
-[无线网络页](https://github.com/rhodesepass/drm_app_neo/blob/c69bac82364e2f7c203ef1ae5cf6690e9e000d88/src/ui_screens/screens/screen_wifi.c)沿用设置菜单的标题、焦点框和六行滚动列表。首行返回设置，默认选中扫描附近网络。网络名和信号强度分列显示，隐藏网络名称和密码使用[侧滑输入法](applications.md#侧滑输入法-epass-ime)。密码默认英文，以星号显示，开放网络留空。使用已保存网络的应用可以在前台复用 STA 租约，应用退出时释放。
+[无线网络页](https://github.com/rhodesepass/drm_app_neo/blob/ee8212f421651078d7d1785ec319628ac3000bed/src/ui_screens/screens/screen_wifi.c)沿用设置菜单的标题、焦点框和六行滚动列表。首行返回设置，默认选中扫描附近网络。网络名和信号强度分列显示，隐藏网络名称和密码使用[侧滑输入法](applications.md#侧滑输入法-epass-ime)。密码默认英文，以星号显示，开放网络留空。使用已保存网络的应用可以在前台复用 STA 租约，应用退出时释放。
 
 在主界面「设置 → 连接与设备 → 无线网络」扫描或手动输入 2.4 GHz 网络。STA 试连取得 IP 后立即断开，再原子替换 `/root/.epass/wifi.conf` 中的一组凭据。文件权限为 0600，十六进制编码不提供加密。失败或超时保留原配置。「忘记已保存网络」删除配置。设置页创建的临时热点在退出该页时释放。
 
@@ -180,7 +180,7 @@ epntool wifi --stop
 | 13～18 | 合成玉、至纯源石、热水壶、龙门币、十连寻访凭证、应急理智合剂 |
 | 19～24 | 高级作战记录、赤金、固源岩、扭转醇、D32 钢、金酒之杯 |
 
-维护[徽章底稿](https://github.com/rhodesepass/drm_app_neo/blob/c69bac82364e2f7c203ef1ae5cf6690e9e000d88/tools/streetpass_badges.txt)时，每块首行依次为广播编号、名称和四个 RGB 色值，下方每行 32 格，`.`、`+`、`x`、`#` 依次对应色号 0～3。[生成器](https://github.com/rhodesepass/drm_app_neo/blob/c69bac82364e2f7c203ef1ae5cf6690e9e000d88/tools/streetpass_badges.py)将三端底稿转换为 RGB565 调色板和点阵。配方锁定的脚本要求 `drm_app_neo/` 同级的 `mobile_app/`、`epass_bmc/` 分别指向 `epass-next-mobile/` 和 `packages/bmc_fw/`。先核对脚本中的 `ANDROID`、`WEB` 输出位置或在独立检出目录准备这些别名，再从工作区根目录运行 `python3 drm_app_neo/tools/streetpass_badges.py`。加 `--check` 可只核对三端资源。生成后执行 `python3 packages/bmc_fw/web/build_console.py` 打包离线页。
+维护[徽章底稿](https://github.com/rhodesepass/drm_app_neo/blob/ee8212f421651078d7d1785ec319628ac3000bed/tools/streetpass_badges.txt)时，每块首行依次为广播编号、名称和四个 RGB 色值，下方每行 32 格，`.`、`+`、`x`、`#` 依次对应色号 0～3。[生成器](https://github.com/rhodesepass/drm_app_neo/blob/ee8212f421651078d7d1785ec319628ac3000bed/tools/streetpass_badges.py)将三端底稿转换为 RGB565 调色板和点阵。配方锁定的脚本要求 `drm_app_neo/` 同级的 `mobile_app/`、`epass_bmc/` 分别指向 `epass-next-mobile/` 和 `packages/bmc_fw/`。先核对脚本中的 `ANDROID`、`WEB` 输出位置或在独立检出目录准备这些别名，再从工作区根目录运行 `python3 drm_app_neo/tools/streetpass_badges.py`。加 `--check` 可只核对三端资源。生成后执行 `python3 packages/bmc_fw/web/build_console.py` 打包离线页。
 
 手机未连接时，进入「擦身通信 → 打开徽章库」可离线新建、命名和管理多份画稿。已连接时点顶栏「徽章库」。[像素画编辑器](../epass-next-mobile/androidApp/src/main/java/cc/iccmc/epassnext/wireless/BadgeEditor.kt)直接处理四个小端 RGB565 色值和 256 字节像素索引，每字节从高位到低位排列四格。名片编辑器里的「完成」只更新草稿。「换一个匿名 ID」也要点「写入名片」才生效。
 
@@ -192,9 +192,9 @@ Android [名片协议](../epass-next-mobile/androidApp/src/main/java/cc/iccmc/ep
 
 在名片详情中选择「保存到徽章库」。Android 直接点对应记录下的同名按钮。两端都只收藏图案和配色，遇到相同图案时复用已有徽章。清空名册不影响收藏。
 
-在通行证上打开「03 擦身通信 → 编辑名片」。首次使用时入口显示「创建名片」。昵称、签名和徽章重命名使用[侧滑输入法](applications.md#侧滑输入法-epass-ime)。默认中文拼音，第 2 段上滑输入首选词。按住滑选候选，松手上屏。选词后从第 4 段下滑完成编辑，也可静止长按打开功能页，再点第 4 段。要放弃输入，在功能页选「取消」。昵称不能为空，输入页按 UTF-8 字节计数。昵称和签名先写入草稿，仍需保存名片。徽章重命名在「完成」时直接更新本机徽章库。[名片与徽章输入实现](https://github.com/rhodesepass/drm_app_neo/blob/c69bac82364e2f7c203ef1ae5cf6690e9e000d88/src/ui_screens/screens/screen_streetpass.c)
+在通行证上打开「03 擦身通信 → 编辑名片」。首次使用时入口显示「创建名片」。昵称、签名和徽章重命名使用[侧滑输入法](applications.md#侧滑输入法-epass-ime)。默认中文拼音，第 2 段上滑输入首选词。按住滑选候选，松手上屏。选词后从第 4 段下滑完成编辑，也可静止长按打开功能页，再点第 4 段。要放弃输入，在功能页选「取消」。昵称不能为空，输入页按 UTF-8 字节计数。昵称和签名先写入草稿，仍需保存名片。徽章重命名在「完成」时直接更新本机徽章库。[名片与徽章输入实现](https://github.com/rhodesepass/drm_app_neo/blob/ee8212f421651078d7d1785ec319628ac3000bed/src/ui_screens/screens/screen_streetpass.c)
 
-进入「选择徽章」，上方「我的徽章」每页 12 格，最后一格「+」新建空白画布。分割线下方是全部预设。滑动选图，轻触选用，长按返回。超长按本地徽章约 1.2 秒可打开「移动」「重命名」「删除」「取消」。移动时滑动调整位置，轻触或长按保存顺序。删除需再次确认。板端[徽章库](https://github.com/rhodesepass/drm_app_neo/blob/c69bac82364e2f7c203ef1ae5cf6690e9e000d88/src/system/badge_library.c)按显示顺序保存在 `/root/.epass/streetpass/badges.bin`，最多 64 枚。恢复出厂设置会清空徽章库。
+进入「选择徽章」，上方「我的徽章」每页 12 格，最后一格「+」新建空白画布。分割线下方是全部预设。滑动选图，轻触选用，长按返回。超长按本地徽章约 1.2 秒可打开「移动」「重命名」「删除」「取消」。移动时滑动调整位置，轻触或长按保存顺序。删除需再次确认。板端[徽章库](https://github.com/rhodesepass/drm_app_neo/blob/ee8212f421651078d7d1785ec319628ac3000bed/src/system/badge_library.c)按显示顺序保存在 `/root/.epass/streetpass/badges.bin`，最多 64 枚。恢复出厂设置会清空徽章库。
 
 选择「绘制徽章」可基于名片当前的图案创作，左上角实时预览。滑动选行，轻触锁定，再滑动选列。轻触给一格上色，重复点同色格可擦除。长按从选列回到选行，再长按打开工具栏。「图库」可以载入本地或预设图案。「撤销」可回退最近 16 步，包括调色、清空画布和换图。选「绘制」回到画布，选「完成」会将新画稿另存到徽章库并放入名片草稿。在工具栏长按可放弃本次绘制。
 
@@ -204,7 +204,7 @@ Android [名片协议](../epass-next-mobile/androidApp/src/main/java/cc/iccmc/ep
 
 命令行用 `epnbmc pass-status` 查看总开关 `enabled`、是否已确认 `confirmed` 和是否有名片 `configured`。`epnbmc pass-set NAME BIO [STYLE]` 只写名片，`epnbmc pass-mode auto|awake` 只改策略。首次开启需要知晓名片内容未经审核、公开后无法撤回、蓝牙广播可被关联追踪，以及自动模式关机后仍可能收发最多 24 小时。确认后使用 `epnbmc pass-enable on --confirm`，以后用 `epnbmc pass-enable off` 和 `epnbmc pass-enable on` 控制收发。
 
-[BMC](../packages/bmc_fw/main/bmc_pass.c) 使用 NimBLE 双广播实例和被动扩展扫描。实例 0 负责手机管理，实例 1 通过 BLE 扩展广播无连接交换 8 字节匿名 ID、昵称、签名和徽章。逻辑帧最多 480 字节，可选裸 DEFLATE，使用一到两个厂商数据段（`0xE9A5`、`0x02`/`0x82`），次级信道用 2M PHY。可从[通行证擦身界面](https://github.com/rhodesepass/drm_app_neo/blob/c69bac82364e2f7c203ef1ae5cf6690e9e000d88/src/ui_screens/screens/screen_streetpass.c)、Android「擦身通信」、`epnbmc pass-*` 或[离线网页](../packages/bmc_fw/web/index.html)的名片工坊管理。
+[BMC](../packages/bmc_fw/main/bmc_pass.c) 使用 NimBLE 双广播实例和被动扩展扫描。实例 0 负责手机管理，实例 1 通过 BLE 扩展广播无连接交换 8 字节匿名 ID、昵称、签名和徽章。逻辑帧最多 480 字节，可选裸 DEFLATE，使用一到两个厂商数据段（`0xE9A5`、`0x02`/`0x82`），次级信道用 2M PHY。可从[通行证擦身界面](https://github.com/rhodesepass/drm_app_neo/blob/ee8212f421651078d7d1785ec319628ac3000bed/src/ui_screens/screens/screen_streetpass.c)、Android「擦身通信」、`epnbmc pass-*` 或[离线网页](../packages/bmc_fw/web/index.html)的名片工坊管理。
 
 开机时，Wi-Fi 会话、无线副屏、OTA 和快速配对广播会暂时挂起擦身。选「自动」时 D1s 关机后，C3 可定时唤醒交换名片，`MAINSYS` 与 `APP_CORE` 保持断电。记录先存 RTC 内存，满后写入 `storage` 分区。最长持续 24 小时，未接外电且有效电量读数低于 15% 时停止擦身唤醒。详见[休眠逻辑](../packages/bmc_fw/main/bmc_sleep.c)。
 
@@ -217,7 +217,7 @@ BMC 状态里的 `unread` 是**待同步记录数**。Linux 主界面经 `ble_pa
 - **收发状态**可从新版 `epnbmc pass-status` 查看。`rf_target` 表示目标档位，`L1`、`L2` 都要求广播并扫描，`L3`、`off` 要求停止。若 `rf=partial`，查看 `rf_adv`、`rf_scan` 的实际状态和对应的 `rf_adv_err`、`rf_scan_err`。手机只将 `L1`、`L2` 显示为「正在广播」，仅凭「当前暂停广播」无法判断两侧是否都停下。[BMC 状态字段](../packages/bmc_fw/docs/wifi-files.md#ble-文件传输与菜单设置)
 - **写入名片**时，BMC 区分本地 SPI、各次蓝牙连接和 Wi-Fi 会话。分片要从偏移 0 开始，按连续偏移在同一会话提交。断线或分片冲突后重新读取名片，确认后从头写入。
 - **转存与确认**时，C3 先导出 Flash 中的旧记录，遇到缺页、读错或擦除失败就停止。覆盖环形存储中最旧的页或重写部分已确认的页前，先把原页保存到 NVS 的 `page_undo`，新页写入并回读通过后才移除备份。存在 `storage` 分区但转存失败时保留 RTC 里的旧记录，此时新记录可能无法入队。
-- **同步记录**时，Linux 主界面与 `epnbmc` 对名册目录加锁，从 `ble-pass-pop 0` 开始读取。整批持久化后才在下一次请求中确认累计序号。传输、CRC、解压器初始化或存储失败会停止推进。帧完整、CRC 正确但正文无效时，先写入同目录 `rejected.jsonl`，保留最近 64 条。C3 拒绝确认超出已返回范围的序号，重启后须先重新读取。[同步逻辑](../buildroot-next/board/rhodesisland/epass-next/src/epass_pass_inbox.h) · [主界面补丁](../buildroot-next/package/epass_drm_app/0001-streetpass-ack-only-persisted-batches.patch)
+- **同步记录**时，Linux 主界面与 `epnbmc` 对名册目录加锁，从 `ble-pass-pop 0` 开始读取。整批持久化后才在下一次请求中确认累计序号。传输、CRC、解压器初始化或存储失败会停止推进。帧完整、CRC 正确但正文无效时，先写入同目录 `rejected.jsonl`，保留最近 64 条。C3 拒绝确认超出已返回范围的序号，重启后须先重新读取。[同步逻辑](../buildroot-next/board/rhodesisland/epass-next/src/epass_pass_inbox.h) · [双端同步测试](../buildroot-next/package/epass-tools/tests/test_pass_sync.py)
 - **手机端**的[名册页](../epass-next-mobile/androidApp/src/main/java/cc/iccmc/epassnext/wireless/StreetPassPage.kt)按匿名 ID 去重，最多显示最近 64 人。无法解析的行单独计数，其他有效记录仍可查看。末行疑似不完整时稍后刷新。[本机徽章库](../epass-next-mobile/androidApp/src/main/java/cc/iccmc/epassnext/wireless/BadgeLibrary.kt)在回到前台和修改前重读。若其他窗口已改名、删除或调整相关顺序，请核对后重新选择徽章。
 
 清空或屏蔽操作失败时，先分清 [BMC 名册](../packages/bmc_fw/main/bmc_pass.c)和 Linux 上已保存的名册。
@@ -230,7 +230,7 @@ BMC 状态里的 `unread` 是**待同步记录数**。Linux 主界面经 `ble_pa
 
 前两项在开始擦除前持久化 `pending_clear`，中断后可在下次初始化或重试时继续。若收到 `streetpass reset pending, retry`，先完成原重置再修改配置。单独清空 BMC 不会删除 Linux 的 `inbox.jsonl`。
 
-联调主界面时，先用 `epass-tools` 将共用头文件安装到 staging。已展开的主界面源码需要重新展开并应用补丁，单独 `epass_drm_app-rebuild` 不会应用新增补丁。使用 `EPASS_DRM_APP_OVERRIDE_SRCDIR` 时，须在实际源码中核对对应逻辑。测试入口见[擦身通信与名册同步](testing.md#擦身通信与名册同步)。
+联调主界面时，先用 `epass-tools` 将共用头文件安装到 staging。检查所选 `drm_app_neo` 源码中的 `src/system/streetpass.c` 是否已使用共享头文件。测试入口见[擦身通信与名册同步](testing.md#擦身通信与名册同步)。
 
 ## 有线和无线副屏
 
@@ -281,7 +281,7 @@ Android 的[无线会话](../epass-next-mobile/androidApp/src/main/java/cc/iccmc
 - [androidApp](../epass-next-mobile/androidApp/) 管理 Android 的设备连接、权限、素材和设备工具，[cast](../epass-next-mobile/cast/) 负责屏幕采集、无线发送和共用的 x265 编码库。
 - [shared](../epass-next-mobile/shared/) 放 Android 和 iOS 共用的协议、设备标识及图像处理。[iosApp](../epass-next-mobile/iosApp/) 是 Xcode 宿主；iOS 目前提供通过已有 Wi-Fi 会话查询 Logo 状态的入口。
 
-Android「设备 → ePass 设置」通过 BLE 的 EFS1 操作 19 连接 `epnfiles`，由 [主界面 IPC 23](https://github.com/rhodesepass/drm_app_neo/blob/c69bac82364e2f7c203ef1ae5cf6690e9e000d88/docs/ipc_reference.md#settings-子模块) 逐项校验、保存并返回当前设置。亮度 1～9 档，主题、启动画面和干员播放选项与设备菜单一致。日期时间与自动校时走 BMC 控制通道。配置无线网络时先试连，验证成功后保存 `/root/.epass/wifi.conf`。飞行模式和蓝牙策略留在本机设置。
+Android「设备 → ePass 设置」通过 BLE 的 EFS1 操作 19 连接 `epnfiles`，由 [主界面 IPC 23](https://github.com/rhodesepass/drm_app_neo/blob/ee8212f421651078d7d1785ec319628ac3000bed/docs/ipc_reference.md#settings-子模块) 逐项校验、保存并返回当前设置。亮度 1～9 档，主题、启动画面和干员播放选项与设备菜单一致。日期时间与自动校时走 BMC 控制通道。配置无线网络时先试连，验证成功后保存 `/root/.epass/wifi.conf`。飞行模式和蓝牙策略留在本机设置。
 
 「调试工具」收纳实时日志、诊断采集、网络配置、设备信息和电源控制。普通文件操作见 [Android 文件管理](#android-文件管理)。素材、软件包和 Logo 保留各自的专用写入流程。蓝牙诊断队列丢失的包数与页面截去的历史文本分开显示。配对记录写入失败时，检查手机存储后重新配对。
 

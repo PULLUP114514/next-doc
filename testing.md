@@ -27,7 +27,7 @@ KERNEL_IMAGE="$KERNEL_IMAGE" bash buildroot-next/package/epass-tools/test-grow-v
 
 虚拟机用 Linux NAND 模拟器和真实 UBI、UBIFS，替代板上的分区名和 BMC 控制节点。按 128 → 256、256 → 512、128 → 512 MiB 三种组合检查文件系统可用空间增长和重复启动。注入控制请求失败、临时卷文件损坏、切换前失败和切换后扩容失败，重新挂接 UBI 后检查文件内容、属主、权限、硬链接、符号链接、FIFO、白化设备及扩展属性。每组都应出现 `DATA_GROW_PASSED`。实机还需检查迁移时长、BMC 超时、断电重启和实际挂载容量。
 
-另可在主机单独运行[布局与恢复出厂测试](../buildroot-next/board/rhodesisland/epass-next/tests/test_layout.py)。它使用 BusyBox 和临时目录，恢复出厂用例还会编译主程序中的 `factory_reset.c`。请将 `DRM_SRC` 指向已应用[主程序补丁](../buildroot-next/package/epass_drm_app/)的源码目录。以下示例适用于已展开配方源码的默认输出树。
+另可在主机单独运行[布局与恢复出厂测试](../buildroot-next/board/rhodesisland/epass-next/tests/test_layout.py)。它使用 BusyBox 和临时目录，恢复出厂用例还会编译主程序中的 `factory_reset.c`。请将 `DRM_SRC` 指向待验证的 `drm_app_neo` 源码根目录。以下示例适用于已展开配方源码的默认输出树。
 
 ```sh
 rev=$(awk '$1 == "EPASS_DRM_APP_VERSION" { print $3 }' buildroot-next/package/epass_drm_app/epass_drm_app.mk)
@@ -70,7 +70,7 @@ python3 buildroot-next/package/epass-tools/tests/test_pass_sync.py -v
 ```
 
 - [BMC 名片测试](../packages/bmc_fw/tests/test_bmc_pass.py)检查编解码、去重和存储。[主机模拟程序](../packages/bmc_fw/tests/bmc_pass_host.c)还覆盖满环转存、部分确认、清空或重置中断、屏蔽表写入失败。[射频测试](../packages/bmc_fw/tests/test_bmc_pass_rf.py)模拟广播及扫描失败和重试。注意确认输出含 `test_gap_failures_and_retry`，较早的检出可能只有名片用例。
-- [同步测试](../buildroot-next/package/epass-tools/tests/test_pass_sync.py)分别运行 `epnbmc` 和打过包补丁的 UI 逻辑。检查写盘失败时不越过失败批次、重试不重复入册、无效正文先隔离再确认。未缓存 `buildroot-next/dl/epass_drm_app/` 下配方对应的源码压缩包时，UI 组会跳过。
+- [同步测试](../buildroot-next/package/epass-tools/tests/test_pass_sync.py)分别运行 `epnbmc` 和主界面的同步逻辑。检查写盘失败时不越过失败批次、重试不重复入册、无效正文先隔离再确认。可用 `DRM_SRC` 指定主界面源码目录。未指定时使用 `buildroot-next/dl/epass_drm_app/` 下配方对应的源码压缩包，缺少该缓存时跳过 UI 组。
 - 实机双向测试可用另一台已启用擦身且已保存名片的通行证。若工作区另有 `testTools/espBMCTest/`，也可用已装该测试程序的 ESP32-S3 对端，通过 `status` 和 `list` 检查实际收发。使用测试名片，分别核对两端接收结果。BMC 的待同步数和主界面的未读数含义见[名册同步与故障排查](connections.md#擦身名册同步与故障排查)。
 
 ## 联网应用
@@ -88,7 +88,7 @@ cc -std=gnu11 -Wall -Wextra -Werror "$apps/applications/common/epnetwork/tests/l
 
 ## 没有接板时，先回放一次主菜单
 
-在 Linux 主机用 SDL 运行主 UI。需要宿主机编译器、SDL2、FFmpeg、FreeType、Fontconfig、libpng 和 libdrm 开发文件。下面从工作区根目录开始，在普通 shell 中构建 PC 程序；交叉编译工具链环境留给板端构建。已有 `drm_app_neo/build_pc/app_pc_720` 时可从第二段开始。[PC 构建配置](https://github.com/rhodesepass/drm_app_neo/blob/c69bac82364e2f7c203ef1ae5cf6690e9e000d88/CMakeLists.txt)
+在 Linux 主机用 SDL 运行主 UI。需要宿主机编译器、SDL2、FFmpeg、FreeType、Fontconfig、libpng 和 libdrm 开发文件。下面从工作区根目录开始，在普通 shell 中构建 PC 程序；交叉编译工具链环境留给板端构建。已有 `drm_app_neo/build_pc/app_pc_720` 时可从第二段开始。[PC 构建配置](https://github.com/rhodesepass/drm_app_neo/blob/ee8212f421651078d7d1785ec319628ac3000bed/CMakeLists.txt)
 
 ```bash
 cmake -S drm_app_neo -B drm_app_neo/build_pc -DTARGET_PC=ON
@@ -106,14 +106,14 @@ file "$out/menu.bmp"
 
 从播放态开始，1500 毫秒时按住模拟机身键 100 毫秒再松开，4500 毫秒时写出 720×1280 的 BMP 并退出。打开图片应看到主菜单；若只见背景，先对照日志里的 `[sdl] autokey`、UI 初始化和 `EPASS_SHOT saved`。工作目录会影响 `./pcdata` 素材及设置。 [本例输出（PNG）](references/sdl-menu-720.png)
 
-`EPASS_AUTOKEY` 接受按时间排列的 `毫秒:键名[:持续毫秒]` 序列，逗号分隔；键名为 `end`、`left`、`right`、`enter`、`esc`。例如 `1500:end:100,2600:right,3500:enter` 可打开菜单、移动焦点并选择。需要检验按键逻辑时，把预期页面、焦点或退出码也写进断言。项目已有对比两次截图、检查模态窗口和长短按的 [SDL 输入回归脚本](https://github.com/rhodesepass/drm_app_neo/blob/c69bac82364e2f7c203ef1ae5cf6690e9e000d88/scripts/test_sdl_input.py)；它要求同时构建 Debug 版 360 和 720 两个目标，并安装 Python Pillow。
+`EPASS_AUTOKEY` 接受按时间排列的 `毫秒:键名[:持续毫秒]` 序列，逗号分隔；键名为 `end`、`left`、`right`、`enter`、`esc`。例如 `1500:end:100,2600:right,3500:enter` 可打开菜单、移动焦点并选择。需要检验按键逻辑时，把预期页面、焦点或退出码也写进断言。项目已有对比两次截图、检查模态窗口和长短按的 [SDL 输入回归脚本](https://github.com/rhodesepass/drm_app_neo/blob/ee8212f421651078d7d1785ec319628ac3000bed/scripts/test_sdl_input.py)；它要求同时构建 Debug 版 360 和 720 两个目标，并安装 Python Pillow。
 
 ## 按改动选择测试
 
 应用包管理器的[发布检查](../buildroot-next/package/epass-packages/README.md#检查应用目录发布)包括制包解包、并发导入、组件和清单切换、无线读取。默认查找 `packages/srgnboot` 下的 `sha256.c` 与 `sha256.h`。源码单独存放时，用 `SRGNBOOT_DIR` 指向包含这两个文件的目录。
 
 - **擦身总开关**可用 `ctest --test-dir drm_app_neo/build_pc -R streetpass --output-on-failure` 回放两个主题下的取消、长按返回、首次开启和再次开启，覆盖先建名片与先开总开关两种顺序。运行 SDL 程序时设置 `EPASS_STREETPASS_NEW=1` 可模拟未创建名片、尚未确认的设备。控制器端执行 `python3 packages/bmc_fw/tests/test_bmc_pass.py`。
-- **改主程序逻辑**：在工作区根目录执行 `cmake --build drm_app_neo/build_pc -j`，再执行 `ctest --test-dir drm_app_neo/build_pc --output-on-failure`。用 `ctest --test-dir drm_app_neo/build_pc -N` 可以查看这个构建树登记了哪些用例。列表布局和菜单渲染还可用项目单列的 `check_catalog` 目标。[主程序测试入口](https://github.com/rhodesepass/drm_app_neo/tree/c69bac82364e2f7c203ef1ae5cf6690e9e000d88/tests)
+- **改主程序逻辑**：在工作区根目录执行 `cmake --build drm_app_neo/build_pc -j`，再执行 `ctest --test-dir drm_app_neo/build_pc --output-on-failure`。用 `ctest --test-dir drm_app_neo/build_pc -N` 可以查看这个构建树登记了哪些用例。列表布局和菜单渲染还可用项目单列的 `check_catalog` 目标。[主程序测试入口](https://github.com/rhodesepass/drm_app_neo/tree/ee8212f421651078d7d1785ec319628ac3000bed/tests)
 - **改独立应用**时先在主机用 `-DBUILD_TESTING=ON` 配置 epass_applications，构建后运行 `ctest --test-dir "$BUILD" --output-on-failure`。`app_runtime` 测试信号、资源路径和设置存储，`app_ui` 用模拟 HAL 测试 LVGL、输入、双缓冲提交和异常清理。再用[独立 SDK 示例](applications.md#用-sdk-编写原生应用)检查编译和制包。首次设置、读卡、硬解、真实按键和显示时序按[用户态部署](applications.md)上板复测。
 - **改刷机工具或镜像**：在工作区根目录用 `python3 buildroot-next/package/epntool/test_epntool.py` 和 `python3 -m unittest discover -s buildroot-next/flasher/tests -p 'test_flash*.py'` 验证目标选择、桥接、写入和回读逻辑。再对计划使用的参数执行 `--dry-run` 并确认分区。写后按[刷写与回读](flashing.md)比对摘要，重启后再查实际功能。
 - **改触摸或显示**：先用[板端输入回放](input-testing.md)复现手势，再取[板端截图](screen-capture.md)核对界面。电极灵敏度、面板亮度、闪烁、撕裂和物理拔插需要在实物上观察；截帧只能说明采样时可读的缓冲内容。
