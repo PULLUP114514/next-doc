@@ -83,6 +83,8 @@ C3 扫描选频。已经运行的热点沿用原信道和会话。普通文件�
 | 管理 APP | `epntool usb cp` 和 `epntool sync-apps` 每次上传都在目标目录独占创建 `.epass-usb-*`，设置所需权限并同步后才改名。设置权限失败会保留原文件。向不支持 Unix 权限的卡复制普通数据时，可用 `epntool usb cp --no-perm`。另一个传输编号同时写同一路径会收到 `upload target busy`，请等前一任务结束或取消。同一编号重新开始会取消前一次传输。 |
 | 文件 / MTP | 新建对象遇到同名文件会拒绝访问。请改名上传并核对新文件。部分编辑会直接改原文件，电脑若已主动删除旧文件，设备无法保留副本。写入不足、同步或关闭失败会报告传输不完整，取消或失败后请检查并清理本次新建的残缺文件。 |
 
+通行证「设置 → 连接与设备 → USB 模式 → 文件 / MTP」在进入时核对 SD 卡。请先插好卡，等挂载完成后再进入。换卡或重新挂载后，重新选择该模式，并在电脑上核对存储列表。若上一轮退出超过 6 秒，USB 管理服务会结束等待，旧线程清理完成前无法重新进入 MTP。请稍后重试，持续失败时先停止传输，再重启通行证。详见[存储配置和会话检查](../buildroot-next/package/usb_aio_handler/README.md#文件--mtp)。
+
 主程序缺失、不可执行或干员目录初始化失败时，[S01app](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/init.d/S01app) 会唤起 USB 服务并最多尝试 15 次切换到 MTP。`MTP rescue ready` 表示服务已接受请求，仍需在电脑上确认设备已枚举。`MTP rescue unavailable` 表示请求未成功。这个入口与 BMC 的齿轮救援相互独立。
 
 **无线管理**从 ESP32-C3 进入。BLE GATT 采用应用层配对与会话加密（`0x0a` `auth` 特征执行 ECDH P-256 + HKDF-SHA256 握手，`0x02..0x09` 全通道 AES-128-GCM 逐包加密，不依赖系统 BLE SMP 绑定），C3 NVS 维护 8 槽 LRU 绑定表与最多 32 字节 UTF-8 自定义设备名。主机端通过 `epntool pair` 配对。Android 在蓝牙选择器中扫板上「设置 → 连接与设备 → 蓝牙与设备 → 配对新设备」的 `mode=ble` 二维码一步配对，也可通过 6 位配对码或统一齿轮救援态 15 秒内短按电源键确认配对。Linux 界面通过 `ble_request` 与 BMC 交互，命令行可用 `epnbmc ble`。认证后可经 BLE 读状态、浏览文件、看 BMC 日志，或通过 BMC 转发的 UART 访问 D1s 控制台。大文件传输时客户端经加密控制通道建立 Wi-Fi 会话，HTTP 请求由 C3 转成 SPI 文件请求。Linux 的 `epnfiles` 通过 `/dev/epass-bmc-files` 收取请求，在 NAND 或 SD 的目标路径执行操作。若能看到电池状态却无法读文件，可沿 SPI 驱动、设备节点、`epnfiles`、目标挂载点依次检查。[BLE 配对与统一齿轮救援协议](../packages/bmc_fw/docs/ble-pairing.md) · [手机管理器](../epass-next-mobile/README.md) · [文件请求和响应格式](../packages/bmc_fw/docs/wifi-files.md)
