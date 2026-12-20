@@ -214,9 +214,17 @@ epntool package remove "$APP_ID" --storage sd
 
 1. `apk mkpkg` 生成的 .eppk 只包含一个应用目录 `app/<id>/` 或组件目录 `components/<id>/`。应用包头的 `description` 取自应用简介。apk-tools 生成文件摘要，发布目录另记录整个包的长度和 SHA-256。
 2. 电脑的 USB EPAS 34 和手机的 Wi-Fi EFS1 17 共用 JSON。以 `prepare` 申请暂存路径，上传 `image.eppk`，用同一 `job`、`storage` 和 `scope` 提交 `plan`、`install`、`repair` 或 `remove`。手机在系统页传 `system`，应用页传 `app`。设备按 ROM 清单判断归属，拒绝跨页操作。主机和本地安装可以自动识别。
-3. 预检返回 `currentVersion`、`version`、`package` 和 `downgrade`。安装旧版必须显式传 `allowDowngrade=true`，手机和本机还传 `fromVersion`、`targetVersion`、`targetPackage` 绑定确认时的选择。版本变化时拒绝提交。板端在 NAND 暂存并解包，核对软件包头、架构、ABI、目录、应用入口和 UUID，再用 `apk add --simulate` 预演。两种安装根都使用离线模式、`--allow-untrusted` 和 `--no-scripts`。选择 SD 卡仍需有足够的 NAND 暂存空间。
+3. 预检返回 `currentVersion`、`version`、`package` 和 `downgrade`。安装旧版必须显式传 `allowDowngrade=true`，手机和本机还传 `fromVersion`、`targetVersion`、`targetPackage` 绑定确认时的选择。版本变化时拒绝提交。板端在目标盘暂存并解包，核对软件包头、架构、ABI、目录、应用入口和 UUID，再用 `apk add --simulate` 预演。两种安装根都使用离线模式、`--allow-untrusted` 和 `--no-scripts`。
 4. 设备按作业串行提交。正在使用的普通应用返回 `EBUSY`，管理服务更新由独立进程负责停服、安装和重启。断线后用 `poll` 查结果。刷新时从 apk 数据库的文件归属恢复安装目录，读取其中的 `appconfig.json`，结合包版本、ABI、安装状态和 `apk audit --full` 生成运行清单。配置丢失时仍可按数据库记录定位并修复或移除。未完成或损坏的副本不参与启动。
 5. 系统镜像的摘要与回读、软件包的内容完整性检查、蓝牙连接的身份认证分别执行。系统升级没有跨芯片整体回滚保证。
+
+### SD 安装空间和中断恢复
+
+手机、USB 和本机选择 SD 卡后，安装器在 `/sd/.epass/packages/.jobs/<job>/` 暂存安装包、解包并建立首次模拟安装的临时数据库。NAND 只需容纳作业记录及系统自身的写入。系统组件仍装到系统盘。
+
+卡上要能同时容纳暂存包、展开文件和安装数据库。更新时原版本仍占空间，从 `/sd/packages/` 安装也会保留源文件。板端分阶段检查容量并为 SD 卡预留 5 MiB。收到 `ENOSPC`（28）时，清理目标盘后再试。
+
+请配套更新设备系统、手机管理器和 epntool。新客户端收到旧系统返回的 NAND 路径会停止 SD 上传。重新挂载或重启后，刷新清单再选卡。提交前中断时客户端会尝试 `discard`，提交后断线请用 `poll` 确认结果。开机和准备新任务时整理记录，未提交和派发失败的任务在重启或满 24 小时后的整理时回收。拔卡留下的临时文件可在原卡下次准备 SD 任务时回收。整理后仅保留最近 64 条已结束记录。详见[作业恢复说明](../buildroot-next/package/epass-packages/README.md)。
 
 ### 手机打开软件包
 
