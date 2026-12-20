@@ -44,6 +44,8 @@ epntool package repository --output "$REPO" --release 2026.12.14.1 --feed "$HIST
 
 第一条命令读取 `output/images/packages` 和 `output/images/apps`，打包完整固件。第二、三条只追加指定目录内的包，第四条只导入同一格式的历史固件 ZIP。显式指定 `--feed` 后，可在 Buildroot 树外使用已加载的工具。示例版本号需换成实际版本号。导入已经发布的包目录时必须保留对应的 `packages.json` 和 .eppk。不要将独立应用放入系统更新源。命令只生成本地目录。部署时先放文件，确认可读后再替换清单。
 
+多个 `epntool package repository` 进程向同一目录追加版本时，[生成器](../buildroot-next/package/epntool/epntool_repository.py)在读取清单前锁定输出目录，发布清单后才释放锁。请使用支持目录 `flock` 的文件系统。若同一版本的兼容范围重叠且内容不同，请提高版本或修订号后重新制包。
+
 固件 ZIP 只含 `release-manifest.json` 列出的固件制品、该清单本身及内置组件版本清单 `packages/packages.json`。仓库导入时拒绝包含 .eppk、重复条目或未列明文件的 ZIP。系统组件与应用均通过下方的独立包地址发布。设备内部使用的 `platform.eppk` 保留在 rootfs 内，不在在线清单中单列。固件中的组件版本用于比对，在线更新和降级以对应组件的 `releases[]` 为准。
 
 **整机打包与历史 ZIP 导入共用[完整性检查](../buildroot-next/package/epntool/epntool_packages.py)。** 发布清单的 `default_ota_targets` 必须恰好包含 `boot`、`rootfs`，各自只对应一个非空镜像。`boot.itb` 不超过 10 MiB，`rootfs.ubi` 不超过 28 MiB。两条制品记录的 `rootfs_id` 都必须与发布清单中 `packages.rootfs_id` 一致（64 位小写十六进制）。[仓库生成器](../buildroot-next/package/epntool/epntool_repository.py) 对同一份 ZIP 内容核对文件集、长度和 SHA-256 后归档。
@@ -59,7 +61,7 @@ firmware/<sha256>.zip
 
 ## 同步到发布站
 
-将 `PUBLISH_HOST` 设为有发布权限的 SSH 目标。首次在新工作区追加版本时，先将线上仓库同步到空的 `REPO` 目录，再按上节生成。发布期间避免多人同时修改同一清单。
+将 `PUBLISH_HOST` 设为有发布权限的 SSH 目标。首次在新工作区追加版本时，先将线上仓库同步到空的 `REPO` 目录，再按上节生成。本地目录锁只协调使用同一目录的生成器。向同一站点同步时，请协调发布顺序，避免不同工作区或手工上传覆盖线上更新。
 
 ```sh
 REMOTE="${PUBLISH_HOST:?}:/var/www/epmanifest/eprv/"

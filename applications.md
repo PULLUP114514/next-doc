@@ -14,6 +14,8 @@
 
 在 `applications/<id>/appconfig.json` 编辑应用名称、简介、版本、UUID、图标、入口、应用类型、可选兼容条件和文件关联。打包器生成包头及发布清单，设备根据 apk 数据库和实际应用目录重建运行清单，Android 从该清单读取已安装应用信息。应用列表和更新页使用 `app_ver` 显示版本，包管理器使用带修订号的版本判断更新。参考[视频播放器配置](https://github.com/rhodesepass/epass-applications/blob/522369ce2dc1a692a7bbb6ee767cbb5c3aaac053/applications/video_player/appconfig.json)和[共享打包模块](../buildroot-next/package/epntool/epntool_pack.py)。使用独立 SDK 时见[应用制包与安装](ota-and-packages.md#用独立-sdk-制作应用包)。
 
+`epntool package pack` 会在临时副本中把应用 UUID 统一为带连字符的小写形式。包内的 `appconfig.json` 和清单使用相同的值，源目录保持原样。已有应用请保留原 UUID。旧包因使用无连字符的 UUID 被拒绝时，使用新版工具重新制包。
+
 ## 用 SDK 编写原生应用
 
 新项目可直接克隆 [epass-app-template](https://github.com/rhodesepass/epass-app-template)。在仓库根目录运行 `make init ID=myapp NAME="我的应用"` 生成独立 UUID 和入口，再载入 SDK 执行 `make package`、`make plan`、`make deploy`。包名和根目录由 ID 决定，应用文件来自 src 和可选的 assets。仓库外的 [哔哩哔哩客户端](https://github.com/inapp123/epass-bilibili) 演示工作线程、网络租约、TLS、封面、收藏和播放器交接。两个项目均独立制包，不属于系统预装清单。对外分发与上架官方源的要求见 [第三方应用发布与上架规范](app-publishing.md)。
@@ -42,6 +44,8 @@ epntool package install hello --feed dist --scope app
 | 数据与缓存 | 首次使用时从入口旁的 appconfig.json 读取 UUID。`epass_data_dir()` 使用 `/root/.epass/apps/<uuid>/`，`epass_cache_dir()` 使用 `/tmp/epass/<uuid>/`。失败返回 NULL。通过 `epass_data_path` 拼接数据路径，或用 `epass_get_int/set_int`、`epass_get_string/set_string` 分文件读写设置。键为单个文件名，避免和自行管理的文件重名。 |
 
 阅读进度和书签、游戏成绩、音视频音量、终端字号和串口设置使用各自的 UUID 目录。旧路径的数据不会自动导入。更新应用时保持 UUID 不变。应用以 root 运行，目录划分不提供权限隔离。系统主题、配网信息和首次向导完成标记仍由系统共享。
+
+通行证「主菜单 → 05 文件」打开 TXT 后，电子书阅读器若提示「保存失败」，进度和书签仍在内存。检查存储空间后轻触重试，也可长按返回阅读。退出时仍会检查保存结果，强制关机可能丢失尚未保存的内容。阅读器和经典游戏写完新文件后才替换旧存档。
 
 ### 板端字符输入
 
@@ -157,27 +161,33 @@ static bool edit_name(char name[49])
 
 主菜单的[设备信息](https://github.com/rhodesepass/drm_app_neo/blob/c69bac82364e2f7c203ef1ae5cf6690e9e000d88/src/ui_screens/screens/screen_sysinfo.c)显示按当前负载估算至 0% 的续航，估算不可用时显示「—」。「内核版本」取 `uname` 的 release，与 `uname -r` 相同。若开启低电量自动关机，实际使用时间可能更短。[状态栏电池图标](https://github.com/rhodesepass/drm_app_neo/blob/c69bac82364e2f7c203ef1ae5cf6690e9e000d88/src/ui/battery_level.h)在 25%、50%、75% 三处使用回差，例如降至 49% 减格、升至 52% 加格。5% 空电图标、低电量告警及关机判断仍直接读取 BMC 百分比。[电量估算与续航接口](hardware-and-firmware.md#背光与放电电量)
 
-通行证「设置 → 系统设置 → 日期和时间」提供手动设置和自动校时。C3 保时，D1s 启动时通过 `epnbmc time-sync` 导入有效时间。打开主菜单时左上角显示 `HH:MM`，时间无效时显示 `--:--`。电脑端 `epntool sync-time` 默认通过 BLE 遵循设备的自动校时设置，`--usb` 切换通道，`--force` 强制校时。[校时命令](../buildroot-next/package/epntool/README.md#日期和时间)
+通行证「设置 → 系统设置 → 日期和时间」提供手动设置和自动校时。C3 保时，D1s 启动时通过 `epnbmc time-sync` 导入有效时间。打开主菜单时左上角显示 `HH:MM`，时间无效、读取失败或设时失败时显示 `--:--`，下次校时成功后恢复。电脑端 `epntool sync-time` 默认通过 BLE 遵循设备的自动校时设置，`--usb` 切换通道，`--force` 强制校时。[校时命令](../buildroot-next/package/epntool/README.md#日期和时间)
 
 系统运行中充电时，主界面右上角并排显示闪电和分档电池图标。[关机充电画面](boot-and-images.md#关机充电)由首级绘制。
 
 ## 界面和进程如何衔接
 
-1. [S01app](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/init.d/S01app) 在 `/root` 下启动监护循环，启动 srgncity 的 `app_720`。它在 SD 挂载任务结束后初始化干员目录；首次运行时，如 `quick_start` 可执行且 `/root/.epass/.quick_start_done` 不存在，先运行快速上手，再写标记并进入主界面。D1s 的 `quick_start` 通过 `/run/epass-quick-start` 识别首次启动，首帧提交成功后向 BMC 握手；向导依次展示操作指引、设备信息，并在时间设置前引导扫码下载管理器与配对手机（支持跳过后在设置中配对，配对并自动校时后直接跳过手动设时），随后再介绍播放页与各功能页面。设备设置、应用扫描日志等位于 `/root/.epass/`。
+1. [S01app](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/init.d/S01app) 在 `/root` 下启动监护循环，启动 srgncity 的 `app_720`。它在 SD 挂载任务结束后初始化干员目录；首次运行时，如 `quick_start` 可执行且 `/root/.epass/.quick_start_done` 不存在，先运行快速上手。只有末页确认后才写完成标记，未确认则下次开机重试。D1s 的 `quick_start` 通过 `/run/epass-quick-start` 识别首次启动，首帧提交成功后向 BMC 握手；向导依次展示操作指引、设备信息，并在时间设置前引导扫码下载管理器与配对手机（支持跳过后在设置中配对，配对并自动校时后直接跳过手动设时），随后再介绍播放页与各功能页面。设备设置、应用扫描日志等位于 `/root/.epass/`。
 2. [主程序入口](https://github.com/rhodesepass/drm_app_neo/blob/c69bac82364e2f7c203ef1ae5cf6690e9e000d88/src/main.c) 创建 DRM 图层、播放器、叠加层和应用管理器。[driver](https://github.com/rhodesepass/drm_app_neo/tree/c69bac82364e2f7c203ef1ae5cf6690e9e000d88/src/driver) 对接 DRM 与 evdev，[render](https://github.com/rhodesepass/drm_app_neo/tree/c69bac82364e2f7c203ef1ae5cf6690e9e000d88/src/render) 负责视频缓冲、调色板与 LVGL 显示，[ui_screens](https://github.com/rhodesepass/drm_app_neo/tree/c69bac82364e2f7c203ef1ae5cf6690e9e000d88/src/ui_screens) 组织设置和文件管理等页面。视频层使用 NV12，叠加层模式由编译配置选择。
 3. [应用管理器](https://github.com/rhodesepass/drm_app_neo/blob/c69bac82364e2f7c203ef1ae5cf6690e9e000d88/src/apps/apps.c) 读取 `/run/epass-packages/catalog.json` 中选用的目录，再解析其中的 `appconfig.json`。手动安装目录 `/app`、`/sd/app` 由板端工具统一扫描。[解析器](https://github.com/rhodesepass/drm_app_neo/blob/c69bac82364e2f7c203ef1ae5cf6690e9e000d88/src/apps/apps_cfg_parse.c) 检查可执行入口和应用类型。包管理器统一检查平台、架构和 ABI，应用无需声明屏幕尺寸。`fg` 可由用户直接启动，`fg_ext` 由文件扩展名触发，`bg` 由主程序管理后台进程。在应用列表中，`fg_ext` 应用固定排在最底部并以灰色条目及分隔线与可启动应用区分，仍可选中并提示需通过文件管理器打开。两个可用的清单样例是[终端](https://github.com/rhodesepass/epass-applications/blob/522369ce2dc1a692a7bbb6ee767cbb5c3aaac053/applications/terminal/appconfig.json)和[电子书阅读器](https://github.com/rhodesepass/epass-applications/blob/522369ce2dc1a692a7bbb6ee767cbb5c3aaac053/applications/ebook_reader/appconfig.json)。
 4. 前台程序需要接管屏幕。主程序先准备 `/tmp/appstart`，退出并将控制权交回 S01app；监护循环收到退出码 `2` 后执行该脚本。前台程序返回后，循环重新启动主界面。主程序退出码 `0` 结束循环，`1` 等待 2 秒再试，`3` 请求关机，`6` 启动 `epass-remote-disp --wifi-managed`。开发独立应用时，显示和输入可复用 [HAL](https://github.com/rhodesepass/epass-applications/tree/522369ce2dc1a692a7bbb6ee767cbb5c3aaac053/hal/include)，媒体界面可复用 [applications/common](https://github.com/rhodesepass/epass-applications/blob/522369ce2dc1a692a7bbb6ee767cbb5c3aaac053/applications/common/CMakeLists.txt)。
 5. USB 管理服务有独立的 [S99usbaio](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/init.d/S99usbaio) 监护，等主界面或快速上手出现后延迟启动。BMC 文件请求走 [S98epnfiles](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/init.d/S98epnfiles) 启动的另一个进程。排查 USB 文件传输和 Wi-Fi 文件传输时应分别看对应服务。
 
+`/rom/usr/bin/epass-packages refresh` 一次切换组件入口、快速上手和清单。`/run/epass-packages/catalog.json` 指向同一版本的 `live/catalog.json`。刷新失败时，上次发布的入口、清单和图标继续保留。换卡后请确认挂载状态并重新刷新。刷新不会撤销安装器已写入的文件，也不会替换运行中的进程。部署时请一起更新软件包管理器、启动脚本、无线文件服务和板端 USB 服务，让手机和电脑都能读取清单的实际大小。USB 主机会自动分段读取超过 8 MiB 的清单。分段期间如应用列表发生变化，请[重新获取清单](../buildroot-next/package/usb_aio_handler/README.md#usb-应用清单读取)。
+
 ### 播放器与菜单切换
 
 D1s 速度档使用 128 行绘制缓冲、最多 256 KiB 的主菜单 C8 行缓存和 XTheadVector 加速。主页、功能页和干员前景通过整层滑动、淡入淡出完成交接。显示线程等隐藏提交生效后再重绘，切换时共用一张 C8 扫描缓冲。当前 USB 模式用勾标记，正在播放的干员用播放符号标记。
 
-在通行证「主菜单 → 05 文件」打开 MP3、WAV 或 FLAC 时，音乐播放器列出同目录歌曲，使用 TinyALSA 输出音频，并显示歌词和专辑封面。
+在通行证「主菜单 → 05 文件」打开 MP3、WAV 或 FLAC 时，音乐播放器列出同目录歌曲，使用 TinyALSA 输出音频，并显示歌词和专辑封面。内嵌封面随播放器进程退出而释放，同目录的外置封面保留。播放普通视频文件时连续跳转，以最后一次定位为准。图片查看器浏览大目录时共用路径前缀。扩列图超过 128 张后仍可翻页，重扫失败时保留上次列表。
+
+在通行证「应用 → 终端」关闭外接串口后，程序尝试恢复 USB 外设角色。若提示无法确认升压已关闭或无法恢复 USB 外设角色，请先重启通行证再接回电脑。
 
 ### 干员通行证的入场与退场
 
 新素材写 `epconfig.json` 的整数 `version: 3`。设备需同时更新 `epass-operators` 和 `app_720`，两者均接受到 v3。索引条目中的 `bytes` 是安装目录各层普通文件的总字节数，不跟随符号链接。无法完整统计时省略该字段。它与[在线素材库](eppk-repository.md)中的 ZIP 下载大小可能不同。
+
+批量发送干员素材前，先装好目标 SD 卡。设备会在批次开始时记录挂载实例和素材目录。中途换卡、重新挂载或收到换卡通知后，原批次不能向卡上继续写入。遇到 `ESTALE` 时，先结束当前批次，核对目标卡和已写入的素材，再开新批次补发剩余项。只发到系统盘时无需插卡。
 
 覆盖干员素材中断时，先保留正式目录和 `.epass-operators-<批次号>`。如果正式目录缺失，启动恢复会还原 `.original`。如果正式目录仍在，系统核对 UUID、上传清单、文件长度、摘要和循环视频，全部通过才移除备份。校验失败时保留两份目录，按[覆盖中断后的恢复](../buildroot-next/package/epass-operators/README.md#覆盖中断后的恢复)处理。
 
@@ -247,9 +257,11 @@ epntool sync-apps --dry-run --only quick_start
 epntool sync-apps --only quick_start
 ```
 
+- 多台通行证接入时用 `epntool sync-apps --serial "$APP_SERIAL" --only quick_start` 指定目标。省略 `--serial` 时应只连接一台有序列号的管理 APP 设备。建目录、上传、刷新应用列表均沿用第一次选定的序列号。设备断开时请核对连接后重试。`--dry-run` 无需连接设备。
 - `--only quick_start` 会重建 `epass_applications`，只上传选中的应用目录；`--only epass_drm_app` 会更新 `app_720` 和资源。无筛选时，按 `SYNC_APPS` 清单依次同步。清单在重建前会检查 `output/target` 是否已有目标文件，所以首次新增应用应先用 Buildroot 构建对应包，再运行同步命令。[选择和上传逻辑](../buildroot-next/package/epntool/epntool.py)
 - 副屏用 `epntool sync-apps --only epass-remote-disp --dry-run` 核对同步清单，确认后去掉 `--dry-run`。接收器和 `drivers.iso` 同步到 `/usr/local/epass-debug/components/display/`。若只改了应用列表里的启动脚本，选择 `--only wifi_display`。
 - 改静态库后，把实际链接它的包也加入本次重建。例如修改 `srgnvdec` 后验证主程序和视频播放器，用 `epntool sync-apps --only srgnvdec epass_drm_app video_player`。只上传 `srgnvdec_play` 更新的是诊断工具。
+- 修改字表或图标表后，常规增量构建会重新裁剪字库并更新依赖程序。更换字体母本时，同时更新共享字库的 `roles.conf` 与 Buildroot 配方版本，配套部署字库、主界面、应用和输入法。
 - `epntool sid` 和 `epntool usb sid` 读取 D1s SID、C3 BLE MAC、触控 Chip ID 和 UID。连接多台设备时用 `epntool sid --serial SERIAL` 选择设备。主程序的设备信息页也显示触控 Chip ID 和 UID，选中 UID 行可滚动查看完整编号。
 - 调试内置应用时使用 `epntool sync-apps --only quick_start`，其本版覆盖位于 `/usr/local/epass-debug/app/quick_start/`，用 `epntool package clear-debug` 撤销。手动安装非内置应用时用 `epntool usb cp -r "$APP_DIR" /app/`，然后执行 `epntool usb exec epassctl app reload_list`。
 - 上传后重新进入对应应用，让新程序生效。更新主程序时可在目标板执行 `/etc/init.d/S01app restart`。需要确认版本时，比较本机产物与板端文件的哈希，并核对运行进程的 `/proc/<pid>/exe`。

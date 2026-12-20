@@ -27,7 +27,7 @@ epntool usb exec /usr/bin/epass-screenshot /tmp/menu-check.jpg
 epntool usb get /tmp/menu-check.jpg ./menu-check.jpg
 ```
 
-命令读取活动 DSI 面板的分辨率，按图层顺序逐行合成，以质量 92 编码 JPEG。验证合成效果时，可在静止画面下对照原始图层的解码结果，检查调色板、透明度和图层顺序。[板端程序源码](../buildroot-next/board/rhodesisland/epass-next/src/epass-screenshot.c)
+命令读取活动 DSI 面板的分辨率，按图层顺序逐行合成，以质量 92 编码 JPEG。板端程序写完临时文件、结束 DMA 读取后才替换目标。命令失败时原文件可能仍在，请先核对退出状态，再取回本次截图。验证合成效果时，可在静止画面下对照原始图层的解码结果，检查调色板、透明度和图层顺序。[板端程序源码](../buildroot-next/board/rhodesisland/epass-next/src/epass-screenshot.c)
 
 ## 调试用：保存原始图层和属性
 

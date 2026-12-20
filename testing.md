@@ -110,12 +110,18 @@ file "$out/menu.bmp"
 
 ## 按改动选择测试
 
+应用包管理器的[发布检查](../buildroot-next/package/epass-packages/README.md#检查应用目录发布)包括制包解包、并发导入、组件和清单切换、无线读取。默认查找 `packages/srgnboot` 下的 `sha256.c` 与 `sha256.h`。源码单独存放时，用 `SRGNBOOT_DIR` 指向包含这两个文件的目录。
+
 - **擦身总开关**可用 `ctest --test-dir drm_app_neo/build_pc -R streetpass --output-on-failure` 回放两个主题下的取消、长按返回、首次开启和再次开启，覆盖先建名片与先开总开关两种顺序。运行 SDL 程序时设置 `EPASS_STREETPASS_NEW=1` 可模拟未创建名片、尚未确认的设备。控制器端执行 `python3 packages/bmc_fw/tests/test_bmc_pass.py`。
 - **改主程序逻辑**：在工作区根目录执行 `cmake --build drm_app_neo/build_pc -j`，再执行 `ctest --test-dir drm_app_neo/build_pc --output-on-failure`。用 `ctest --test-dir drm_app_neo/build_pc -N` 可以查看这个构建树登记了哪些用例。列表布局和菜单渲染还可用项目单列的 `check_catalog` 目标。[主程序测试入口](https://github.com/rhodesepass/drm_app_neo/tree/c69bac82364e2f7c203ef1ae5cf6690e9e000d88/tests)
 - **改独立应用**时先在主机用 `-DBUILD_TESTING=ON` 配置 epass_applications，构建后运行 `ctest --test-dir "$BUILD" --output-on-failure`。`app_runtime` 测试信号、资源路径和设置存储，`app_ui` 用模拟 HAL 测试 LVGL、输入、双缓冲提交和异常清理。再用[独立 SDK 示例](applications.md#用-sdk-编写原生应用)检查编译和制包。首次设置、读卡、硬解、真实按键和显示时序按[用户态部署](applications.md)上板复测。
 - **改刷机工具或镜像**：在工作区根目录用 `python3 buildroot-next/package/epntool/test_epntool.py` 和 `python3 -m unittest discover -s buildroot-next/flasher/tests -p 'test_flash*.py'` 验证目标选择、桥接、写入和回读逻辑。再对计划使用的参数执行 `--dry-run` 并确认分区。写后按[刷写与回读](flashing.md)比对摘要，重启后再查实际功能。
 - **改触摸或显示**：先用[板端输入回放](input-testing.md)复现手势，再取[板端截图](screen-capture.md)核对界面。电极灵敏度、面板亮度、闪烁、撕裂和物理拔插需要在实物上观察；截帧只能说明采样时可读的缓冲内容。
 - **新板整机检查**：在已配置的 Buildroot 树执行 `make -j8 epass-factory-qc` 生成工位包。工位通过 FEL 加载 RAM 自检，按 SID 保存报告。根据报告分别记录自动检测、操作员目视和跳过项。[工位操作与报告说明](../buildroot-next/factory-qc/README.md)
+
+使用带发布基准的工位包恢复检查时，运行 `python3 qc.py --resume --verify-installed`。工位会先比较运行中的 RAM 自检基准和当前包的 `installed.sha256`，再核对 OpenSBI、boot、rootfs 的长度与摘要。若基准缺失或不匹配，请从正确的工位包重新启动自检。输入复测 `--inputs` 需单独运行。
+
+结束自检后查看报告的 `park`，C3 和 CH32 的 `OK`、`PASS` 均表示正常停测。遇到停测超时、面板未退出或进程异常时，查看 `park_details` 和 `park_status`。停测信息与测试判定分别记录。
 
 ### 侧滑输入法
 
@@ -200,5 +206,9 @@ epntool usb exec dmesg >"$out/dmesg.txt"
 - **排查内存或存储**：用 `epntool usb exec cat /proc/meminfo`、`epntool usb exec df -k` 对照操作前后数据。遇到掉线或重启，尽早拉回采样；需要跨重启保留时写到已确认可写且空间充足的持久目录，恢复连接后取回。
 
 ## 启动太早或 USB 会重新枚举时
+
+板端 `epnbmc fel` 发出一次性重启请求，有效期最长 30 秒。派生或执行重启命令失败会撤销请求。命令返回成功后仍需由主机核对原端口的 FEL 枚举。
+
+主机 `epntool monitor` 会在订阅前设置串口和日志的历史游标。若出现缓冲区覆盖提示，先核对丢失字节数，再缩短采集间隔或降低输出速率。
 
 选用独立通道。开发机运行 `epntool monitor --mac <设备BLE地址> --log-dir ./logs`，一个 BLE 连接同时采集 D1s UART 和 BMC 日志。上窗格可输入 APP 串口命令，下窗格显示 BMC 日志；`Ctrl-a d` 结束采集。对照故障前后最后一条 APP 消息、BMC 复位/电源事件及重新枚举时间。设备操作存在互斥，刷写若报告占用，应结束相应 monitor 会话。手机端也有「诊断采集」入口，该操作会在订阅日志后复位 APP，适合专门采集启动过程。[monitor 行为](../buildroot-next/package/epntool/README.md) · [手机诊断采集](../epass-next-mobile/README.md)
