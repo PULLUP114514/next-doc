@@ -44,6 +44,8 @@ epntool doctor
 
 网页不直接擦写 CH32，首次正常启动时由 srgnboot 按需更新。进入「快速上手」后可结束向导，或切到「管理 APP」再核对 NAND 摘要、BMC、开机图、型号和触控状态。需要强制擦写并回读 CH32 全片时使用下文的 `epntool flash --factory`。详见[网页操作步骤](../devman_web_next/src/manual/03-连接/09-firmware.md#首次刷机)和[首次刷机实现](../devman_web_next/src/device/factory.ts)。
 
+网页在三个 NAND 分区写完后，将芯片标识、型号和 ZIP 摘要暂存于当前标签页。桥仍连接时使用「继续首次刷机」。若已回到原生 FEL，在原标签页打开「工具 → 首次刷机 → 从 FEL 重新加载 USB 桥」。网页核对同一份固件和同一颗 D1s，经 FEL 直接加载网页配套的桥，跳过 NAND 擦写和 DFU，重新擦写 BMC。更换网页桥后，已经运行的旧桥需要重新加载才能生效。
+
 ## 擦回空片待刷
 
 **`epntool erase` 不可撤销。** 它清空 D1s NAND 可用块、CH32V006 主 Flash 和 ESP32-C3 NOR，不写任何系统镜像。型号、配置、用户数据和板端配对都会清除，SD 卡、芯片出厂信息和 NAND 坏块标记保留。坏块不保证可擦除，不能将此流程用于安全销毁数据。若希望擦完立即重装，使用下文的 `epntool flash --factory`。
