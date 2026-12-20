@@ -22,7 +22,7 @@ USB DFU 的下载请求只提供当前块长度。`epntool flash` 和发布包�
 
 主机将 FS 请求写入 Mostima 信箱偏移 `0x09` 的 bit 2（`0x04`）。bit 0 和 bit 1 仍分别控制 wipe 和 scrub。srgnboot 在 MUSB 启动时据此关闭高速协商。速度选择仅作用于 DFU，不改变 FEL、串口桥、Linux USB 或无线 OTA，也不写入设备配置。
 
-通过 USB 桥写 ESP 时，`epntool flash` 先以 115200 连接，加载 esptool stub 后切到 500000 写入和回读。直接使用底层 `flasher/flash.py` 时，默认保持 115200。当前工作树的底层脚本可用 `--esp-baud 500000` 提速，使用发布副本前先查 `--help`。配套桥的 UART 时钟无法准确分频到 460800 或 921600。`epntool flash` 本身没有 `--esp-baud` 参数。[主机入口](../buildroot-next/package/epntool/epntool.py) · [ESP 连接与回读](../buildroot-next/flasher/flash_esp.py)
+通过 USB 桥写 ESP 时，`epntool flash` 先以 115200 连接，加载 esptool stub 后切到 500000 写入和回读。直接用 `flasher/flash.py` 写入 BMC 应用时，默认使用 115200。只有该脚本的 `--help` 明确列出 `--esp-baud` 时，才可传入 `--esp-baud 500000`。配套桥的 UART 时钟无法准确分频到 460800 或 921600。`epntool flash` 本身没有 `--esp-baud` 参数。[主机入口](../buildroot-next/package/epntool/epntool.py) · [ESP 连接与回读](../buildroot-next/flasher/flash_esp.py)
 
 ## 主机准备
 
