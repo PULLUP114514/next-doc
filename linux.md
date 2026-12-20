@@ -25,7 +25,7 @@ governor、未接设备树的 i2c-gpio / gpio regulator / power-reset / mailbox�
 `CONFIG_SUNXI_IOMMU=y`，`CONFIG_CMA_SIZE_MBYTES=0`，启动参数指定 `cma=0`。板级配置让 DE、Cedrus 与 G2D 通过 IOMMU 访问 DMA 缓冲，CMA 预留设为 0。
 srgnboot 将启动画面的帧缓冲交给 Linux，并为它保留 IOMMU 恒等映射。
 没有启动画面时，由 Linux 初始化显示。
-快速入门的设备自检显示 CMA 和显示引擎的 IOMMU 状态。CMA 为 0 且显示引擎
+「快速上手」的设备自检显示 CMA 和显示引擎的 IOMMU 状态。CMA 为 0 且显示引擎
 未使用 IOMMU 地址转换时会告警。
 
 [补丁 0038](../buildroot-next/board/rhodesisland/epass-next/patches/linux/0038-iommu-sunxi-keep-shared-L2-tables-and-flush-high-IOVAs.patch)修正 32 位 IOVA 高地址区的缓存失效范围回绕，并在局部解除映射时保留其他缓冲仍在使用的二级页表。
@@ -71,9 +71,45 @@ srgnboot 将启动画面的帧缓冲交给 Linux，并为它保留 IOMMU 恒等�
 
 | IP | 手册 | Linux | 用户态 |
 | -------------- | -------------------------------------- | --------------------- | --- |
-| SMHC0/1/2 | SD 3.0 / SDIO 3.0 / eMMC 5.0，三套控制器同一驱动 | `sunxi-mmc` | — |
-| SPI0/1（SPI 模式） | 标准/双线/四线，Mode0–3 | `spi-sun6i`，单 burst 读 | — |
+| SMHC0/1/2 | SD 3.0 / SDIO 3.0 / eMMC 5.0，三套控制器同一驱动 | `sunxi-mmc`，板上 mmc0 以 `broken-cd` 轮询插卡 | `sdmount`、`/sd` |
+| SPI0 | D1s 主机对接 C3 | `spi-sun6i`、`epass,bmc` | `epnbmc`、`epnfiles` |
+| SPI1（SPI 模式） | 标准/双线/四线，Mode0–3 | `spi-sun6i`、SPI NAND、MTD、UBI、UBIFS | `/rom`、`/overlay` |
 | SPI1 DBI | Type-C 3/4 线，RGB 屏 | 未做 | — |
+
+### 检查运行时的 NAND 与用户卷
+
+[板级 DTS](../buildroot-next/board/rhodesisland/epass-next/devicetree/linux/base/epass-next.dtsi)以 128 MiB NAND 和 100 MHz 上限为基准。[srgnboot](../packages/srgnboot/payload.c) 在内存中按识别结果修正 `flash@0` 下的频率上限与最后一个分区的长度。大容量板显示空间偏小时，先在 D1s 上只读检查运行时设备树和 MTD，再看 UBI 与文件系统。
+
+```sh
+flash=/proc/device-tree/soc/spi@4026000/flash@0
+hexdump -C "$flash/spi-max-frequency"
+hexdump -C "$flash/partitions/partition@2740000/reg"
+if [ -e "$flash/allwinner,spi-one-cycle-at-75mhz" ]; then
+    echo 'HYF2GQ4U one-cycle sampling at 75 MHz'
+fi
+cat /proc/mtd
+ubi=/sys/class/ubi/ubi1
+for attr in mtd_num ro_mode eraseblock_size total_eraseblocks avail_eraseblocks volumes_count; do
+    echo "$attr=$(cat "$ubi/$attr")"
+done
+for vol in "${ubi}_"*; do
+    [ -f "$vol/name" ] || continue
+    echo "$vol $(cat "$vol/name") reserved_ebs=$(cat "$vol/reserved_ebs")"
+done
+df -h /overlay
+dmesg | grep -Ei 'spi-nand|ubi[01]|ubifs|preinit'
+```
+
+- **分区大小**。设备树的 `reg` 是两个大端 32 位数，起点为 `0x02740000`。128、256、512 MiB 对应的 data 长度分别是 `0x058c0000`、`0x0d8c0000`、`0x1d8c0000`。对照 `/proc/mtd` 的 `data` 行和 `ubi1/mtd_num`。若大容量板仍用基准长度，先核对正常启动时 BMC 内嵌的首级。[芯片型号与总线时序](hardware-and-firmware.md#spi1-系统-nand)
+- **HYF2GQ4U**。[补丁 0060](../buildroot-next/board/rhodesisland/epass-next/patches/linux/0060-mtd-spinand-heyangtek-hyf2gq4u.patch)支持 ID `C9 52`，每页 2048 字节数据和 128 字节 OOB，保留最前两字节坏块标记，ECC 要求为每 512 字节纠正 14 位。仅在首级写入上述布尔属性且实际频率为 75 MHz 时，[补丁 0062](../buildroot-next/board/rhodesisland/epass-next/patches/linux/0062-spi-sun6i-hyf2gq4u-sample.patch)才对该器件启用一周期采样。`spi-max-frequency` 是上限，无法单凭该值确定实际时钟。
+- **卷和文件系统**。`avail_eraseblocks` 是尚未分给卷的逻辑块数，`df` 显示卷内的文件系统空间。按卷名找 `rootfs_data`，复制迁移后卷编号可能变化。若分区已变大而卷仍小，查[用户卷扩容条件](boot-and-images.md#用户卷扩容)及 `preinit` 日志。[补丁 0061](../buildroot-next/board/rhodesisland/epass-next/patches/linux/0061-power-supply-epass-boot-grow.patch)让 `/sys/class/power_supply/epass-bmc/bmc_control` 接受迁移脚本的 `boot-grow-start` 和 `boot-grow-done`，供首帧 READY 前使用。
+- **无线写入扩列图**。`/dispimg` 与 `/overlay/persist/dispimg` 指向同一目录。[epnfiles](../buildroot-next/board/rhodesisland/epass-next/src/epnfiles_dispimg.h) 为该卷保留 5 MiB 余量。覆盖时须先容纳完整新图，不能提前扣除旧图占用。即使 `df` 显示仍有剩余，按块取整后的写入也可能返回 `ENOSPC`（28）。[容量检查与测试](../buildroot-next/package/epass-tools/README.md)
+
+### SD 卡格式化与换卡
+
+[主程序](../buildroot-next/package/epass_drm_app/0026-sd-format-bind-confirmation-to-diskseq.patch)在进入确认页时读取内核的磁盘序号，确认后复核并获取 `/var/run/sdmount.lock`。重新插拔、换卡、取不到序号或挂载锁被占用时，退出维护页，核对卡后再进入确认。维护页退出时释放挂载锁和热插拔保护。
+
+主程序将 `--epass-diskseq` 传给 [BusyBox fdisk](../buildroot-next/board/rhodesisland/epass-next/patches/busybox/0001-check-disk-generation-before-formatting.patch) 和 [dosfstools mkfs.fat](../buildroot-next/board/rhodesisland/epass-next/patches/dosfstools/0001-check-disk-generation-before-formatting.patch)。两个工具对实际打开的写入描述符执行 `BLKGETDISKSEQ`，因此需要随主程序配套部署。旧工具不支持该参数会报错。分区操作开始后拔卡，原卡可能已被部分改写，停止操作无法回滚。
 
 ## USB / 网络
 
