@@ -123,6 +123,12 @@ dmesg | grep -Ei 'spi-nand|ubi[01]|ubifs|preinit'
 - **卷和文件系统**。`avail_eraseblocks` 是尚未分给卷的逻辑块数，`df` 显示卷内的文件系统空间。按卷名找 `rootfs_data`，复制迁移后卷编号可能变化。若分区已变大而卷仍小，查[用户卷扩容条件](boot-and-images.md#已有用户卷自动扩容)及 `preinit` 日志。
 - **无线写入扩列图**。`/dispimg` 与 `/overlay/persist/dispimg` 指向同一目录。[epnfiles](../buildroot-next/board/rhodesisland/epass-next/src/epnfiles_dispimg.h) 为该卷保留 5 MiB 余量。覆盖时须先容纳完整新图，不能提前扣除旧图占用。即使 `df` 显示仍有剩余，按块取整后的写入也可能返回 `ENOSPC`（28）。[容量检查与测试](../buildroot-next/package/epass-tools/README.md)
 
+### 无线文件管理
+
+管理器分页读取时，增删目录项、换卡或替换目录都可能让翻页失效。遇到“目录已变化”，回到第一页重新加载整个列表，重新选定需要操作的文件。上传同名文件前若原件已经变化，请刷新并重新确认覆盖。取消上传后不能续写原暂存件，必要时先等设备清理再新建上传。
+
+应用清单由包管理器、启动脚本和文件服务配合发布。升级时应一起更新这三项。管理器从固定入口读取当前清单，发布失败时仍能读取上一套清单和图标。
+
 ### SD 卡格式化与换卡
 
 NAND 启动后，板端运行 `sdmount mount` 可补建已挂载卡的 `app` 和 `assets` 目录。热插拔后若主界面尚未就绪，后台先刷新应用清单，再重试通知。[epassctl](../buildroot-next/package/epassctl/0001-bound-ipc-wait.patch) 的本地连接、发送和接收分别限时 2 秒。超时返回非零，请确认主界面已启动后再重试。
