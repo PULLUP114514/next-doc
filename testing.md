@@ -48,15 +48,28 @@ file "$out/menu.bmp"
 
 ### 侧滑输入法
 
-引擎回放只需要 C 编译器。用 [测试用例](../epass_applications/applications/common/ime/test.c) 检查编码、字节限制、滑选、长按、控制键和 HID 事件。
+引擎回放只需要 C 编译器。用 [测试用例](../buildroot-next/package/epass-ime/src/test.c) 检查编码、字节限制、滑选、长按、控制键和 HID 事件。
 
 ```bash
-ime=epass_applications/applications/common/ime
-cc -std=c11 -Wall -Wextra -Werror "$ime/engine.c" "$ime/test.c" -o /tmp/epass-ime-test
+ime=buildroot-next/package/epass-ime/src
+cc -std=c11 -Wall -Wextra -Werror "$ime/engine.c" "$ime/dictionary.c" "$ime/test.c" -o /tmp/epass-ime-test
 /tmp/epass-ime-test
+dict="$PWD/buildroot-next/output/target/usr/share/epass-ime/words.bin"
+cc -std=c11 -O2 -DIME_DICTIONARY="\"$dict\"" "$ime/engine.c" "$ime/dictionary.c" "$ime/test_dictionary.c" -o /tmp/epass-ime-dict
+/tmp/epass-ime-dict
 ```
 
-在 epass_applications 的测试构建中运行 `ctest --test-dir "$BUILD" -R 'ime|input_evdev|input_gestures' --output-on-failure`。有系统字体时可运行 `test_ime_overlay` 检查 RGB565 帧缓冲、回调与输入释放。可选第一参数为仓库外的原始帧文件路径，追加第二参数选择浅色主题。
+先在 Buildroot 构建 `epass-ime-data`。词库测试追加参数 `all` 时从标准输入逐行读取「九键编码 词条」并检查候选。设备内存测试用 SDK 编译 `test_memory.c`，在进程内用 LVGL 分块缓冲重放输入，无需接管屏幕。参数 `engine` 只跑输入引擎，遍历四位编码。`once` 回放一轮界面，不带参数回放三轮。对比同一程序有无词库时的匿名内存、词库映射 RSS、私有脏页及关闭后的释放情况。整机 MemAvailable 受其他进程影响，不能直接当作词库开销。
+
+```bash
+. buildroot-next/output/host/environment-setup
+$CC -O2 -UNDEBUG "$ime/test_memory.c" $(pkg-config --cflags --libs epass-ime) -o /tmp/ime-mem-check
+epntool usb put --perm 0755 /tmp/ime-mem-check /tmp/ime-mem-check
+epntool usb exec --shell-timeout 60000 /tmp/ime-mem-check engine
+epntool usb exec --shell-timeout 280000 /tmp/ime-mem-check
+```
+
+主机有 LVGL 9.5 的 pkg-config 文件和 FreeType 支持时，执行 `cmake -S "$ime" -B "$BUILD" -DIME_FONT="$FONT"`，其中 `FONT` 是正文字体的绝对路径。执行 `cmake --build "$BUILD"` 和 `ctest --test-dir "$BUILD" --output-on-failure`，检查 RGB565 编辑页、ARGB8888 副屏、回调和输入释放。主程序和应用各自的测试构建另跑 `ctest --test-dir "$BUILD" -R 'input_evdev|input_gestures' --output-on-failure`。`test_ime_overlay` 可选第一参数为仓库外的候选帧文件路径，第二参数用 `light` 或 `dark` 选择主题，第三参数为首屏原始帧文件路径。
 
 实机分别检查触摸条两端、跨区短滑、按住后滑选超过 1.2 秒、静止长按、边缘滚动以及中途切屏。确认取消编辑保留旧值，终端中文选词前无输出，密码不在窗口明文回显，投屏中止后不会向下一会话发送旧按键。
 

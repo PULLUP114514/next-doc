@@ -42,7 +42,7 @@ C3 经 `network_request` 接受 `net-ap`、`net-sta` 和带会话令牌的 `net-
 
 无线文件由 D1s 驱动 SPI0 时钟，通过 `/dev/epass-bmc-files` 交换数据。控制与小帧使用 24 MHz，大帧默认 32 MHz，每片载荷最多 4032 字节。客户端根据 C3 可用内存协商逻辑帧长，两端校验事务编号和 CRC。[epnfiles](../buildroot-next/board/rhodesisland/epass-next/src/epnfiles.c) 在逻辑写入完成 `fdatasync` 后回复。连续块之间先快速轮询，再按 1 ms 间隔等待。
 
-[USB 副屏脚本](../epass-remote-disp/usb.sh)持有 `/run/epass-usb-display.lock` 后调用 `usbaioctl display`。USB 服务释放控制器并进入 `DISPLAY`，期间拒绝切换功能。[接收进程](../epass-remote-disp/receiver.c)继承锁，父脚本异常退出时由内核终止接收进程。电脑断开连接不释放锁。脚本正常退出时自行拆除副屏 gadget，异常退出则由 USB 服务在取得锁后清理。USB 服务和副屏接收程序需配套更新，详见[恢复与测试](testing.md#usb-服务恢复与测试)。
+[USB 副屏脚本](../epass-remote-disp/usb.sh)持有 `/run/epass-usb-display.lock` 后调用 `usbaioctl display`。USB 服务释放控制器并进入 `DISPLAY`，期间拒绝切换功能。[接收进程](../epass-remote-disp/receiver.c)继承锁，父脚本异常退出时由内核终止接收进程。电脑断开连接不释放锁。脚本正常退出时自行拆除副屏 gadget，异常退出则由 USB 服务在取得锁后清理。两个组件可独立升级。仅在服务明确不识别 `display` 时，脚本才用 `none` 手动交接。副屏异常退出后的自动回收需要同时安装 USB 服务 1-r4 和远程显示服务 1-r5 或更高版本，详见[恢复与测试](testing.md#usb-服务恢复与测试)。
 
 USB 和 Wi-Fi 设备信息包含 `platform=srgncity`、`arch=riscv64` 和 `model`。BLE 配对和管理信息使用 BMC 中同一份平台与型号。主机工具校时按平台和架构识别设备。型号供显示，配对和用户别名仍绑定 `device_id`。更改型号见[刷写指南](flashing.md#型号与平台)。
 
@@ -97,7 +97,7 @@ Android 在「擦身通信 → 徽章库」可离线新建、命名和管理多�
 
 在名片详情中选择「保存到徽章库」。Android 直接点对应记录下的同名按钮。两端都只收藏图案和配色，遇到相同图案时复用已有徽章。清空名册不影响收藏。
 
-在通行证上打开「03 擦身通信 → 编辑名片」。首次使用时入口显示「创建名片」。昵称、签名和徽章重命名使用[侧滑输入法](applications.md#侧滑输入法-epass-ime)。按住滑选候选，松手上屏。静止长按打开功能页，点第 4 段完成编辑。昵称不能为空，输入页按 UTF-8 字节计数。昵称和签名先写入草稿，仍需保存名片。
+在通行证上打开「03 擦身通信 → 编辑名片」。首次使用时入口显示「创建名片」。昵称、签名和徽章重命名使用[侧滑输入法](applications.md#侧滑输入法-epass-ime)。按住滑选候选，松手上屏。选词后从第 4 段下滑完成编辑，也可静止长按打开功能页，再点第 4 段。昵称不能为空，输入页按 UTF-8 字节计数。昵称和签名先写入草稿，仍需保存名片。
 
 进入「选择徽章」，上方「我的徽章」每页 12 格，最后一格「+」新建空白画布。分割线下方是全部预设。滑动选图，轻触选用，长按返回。超长按本地徽章约 1.2 秒可打开「移动」「重命名」「删除」「取消」。移动时滑动调整位置，轻触或长按保存顺序。删除需再次确认。板端[徽章库](../drm_app_neo/src/system/badge_library.c)按显示顺序保存在 `/root/.epass/streetpass/badges.bin`，最多 64 枚。恢复出厂设置会清空徽章库。
 
@@ -143,6 +143,8 @@ Android 的[无线会话](../mobile_app/androidApp/src/main/java/cc/iccmc/epassn
 - [shared](../mobile_app/shared/) 放 Android 和 iOS 共用的协议、设备标识及图像处理。[iosApp](../mobile_app/iosApp/) 是 Xcode 宿主；iOS 目前提供通过已有 Wi-Fi 会话查询 Logo 状态的入口。
 
 Android「设备 → ePass 设置」通过 BLE 的 EFS1 操作 19 连接 `epnfiles`，由 [主界面 IPC 23](../drm_app_neo/docs/ipc_reference.md#settings-子模块) 逐项校验、保存并返回当前设置。亮度 1～9 档，主题、启动画面和干员播放选项与设备菜单一致。日期时间与自动校时走 BMC 控制通道。配置无线网络时先试连，验证成功后保存 `/root/.epass/wifi.conf`。飞行模式和蓝牙策略留在本机设置。
+
+Android 已连接时，在「设备 → 断开连接」或「设备 → 调试工具 → 断开连接」结束蓝牙会话并释放管理网络。手机保留绑定，下次可从「设备 → 无线连接」重新连接。
 
 Android「设备 → 文件管理」默认从 `/root` 开始，可返回 `/`。目录按设备游标分页，最后五项中有一项进入视口时自动续读，失败后保留列表并允许重试。目录帧只含名称，手机通过 BLE 串行查询可见条目的类型和大小。普通文件每段预览 1536 字节，首段含零字节或解码出现替换字符时默认显示十六进制，可切换为文本或按字节偏移量跳转。
 

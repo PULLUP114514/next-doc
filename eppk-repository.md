@@ -9,6 +9,7 @@
 - [eprv 稳定仓库](https://epmanifest.iccmc.cc/eprv/manifest.json) 按渠道收录全部平台的应用、系统组件和固件历史。
 - [通行证在线图标](https://epmanifest.iccmc.cc/eprv/opinfo-icons/manifest.json) 的目录键为 `opinfoIcons`。Web 和 Android 共用该入口，独立于固件版本发布。分类、检索词和来源随 [PNG 和清单](../opinfo-icons/) 一起维护，见[各模板图标尺寸](applications.md#通行证图标尺寸)。
 - [Android 管理器](https://epmanifest.iccmc.cc/android/manifest.json) 使用独立的 `android` 入口。网页下载区和 Android 的「管理器更新」共用这份清单。只接受包名 `cc.iccmc.epassnext.manager`，按 `versionCode` 比较新旧，`versionName` 用于显示和文件名。按版本保存已签名的 `android/ePass-Next-<versionName>.apk`，清单中的 `apkUrl` 使用完整 HTTPS 地址，`bytes` 与 `sha256` 取自签名后文件，`certificateSha256` 为签名证书的 SHA-256 小写十六进制，`changelog` 为更新说明。先验证 APK 可下载，再替换清单。
+  Android 管理器启动或回到前台时异步检查版本，自动检查间隔为 24 小时，失败静默处理。手机「设备 → 管理器更新」可随时手动检查，遇到正在进行的自动检查时复用请求。手机保存检查时间、上次成功获取的版本号和跳过的版本号。跳过只影响该 `versionCode` 的红点和自动弹窗。仅在签名证书匹配且存在新版时提供「立即更新」，由浏览器下载、系统安装器安装。
 - [Next 素材库](https://epmanifest.iccmc.cc/operators/next/manifest.json) 是目录中唯一的干员清单，键为 `operators.next`。Web 与 Android 使用同一 JSON 数组，每个 UUID 只对应一个 ZIP。高清重制和AI动态写 epconfig v3，未匹配的原版沿用包内版本。AI动态有独立 UUID，可以与静态原版共存。
 
 素材条目的 `name`、`desc`、`badges` 用于列表与筛选，`version`、`screen`、`overlay` 来自包内配置。按清单所在目录解析 `icon`、`poster` 和 `preview`。封面可展示通行证，MP4 预览取循环视频片段。ZIP 下载地址为 `https://epassfile.slstudio.top/assets_next/<uuid>.zip`，本地保存使用 `zip` 文件名。下载后先校验 `bytes` 与 `sha256`，再解包核对 UUID。发布时先同步 ZIP 和预览，再切换清单。下载站的 `/assets_next/` 允许 `https://epnext.iccmc.cc` 跨域读取。

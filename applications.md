@@ -4,6 +4,12 @@
 
 配网界面归主界面管理。应用使用公共库申请并释放 Wi-Fi，见[设备配网和飞行模式](connections.md#设备配网和飞行模式)。
 
+## 开源软件致谢
+
+通行证主菜单 → 关于 → 开源软件致谢。主程序每次打开时读取系统文件 `/usr/share/epass/credits.txt`，使用 UTF-8 纯文本，最多 16 KiB。修改 [Buildroot 覆盖目录中的清单](../buildroot-next/board/rhodesisland/epass-next/overlay/usr/share/epass/credits.txt) 后重新制作系统镜像。单独更新主程序不会安装清单。PC 回放可用环境变量 `EPASS_CREDITS_FILE` 指向该文件。
+
+清单按 Linux 用户态和预装应用直接使用的外部开源库上游项目去重。更新依赖时，检查 `output/target` 中 ELF 的 `DT_NEEDED`，合并 util-linux、e2fsprogs 等同源库，再核对静态链接和随源码编入的库。工具、内核、构建系统和库内部的嵌套依赖不单独计数。致谢不替代各项目的许可证和版权声明。
+
 ## 应用信息
 
 在 `applications/<id>/appconfig.json` 编辑应用名称、简介、版本、UUID、图标、入口、应用类型、可选兼容条件和文件关联。打包器生成包头及发布清单，设备根据 apk 数据库和实际应用目录重建运行清单，Android 从该清单读取已安装应用信息。应用列表和更新页使用 `app_ver` 显示版本，包管理器使用带修订号的版本判断更新。参考[视频播放器配置](../epass_applications/applications/video_player/appconfig.json)和[共享打包模块](../buildroot-next/package/epntool/epntool_pack.py)。使用独立 SDK 时见[应用制包与安装](ota-and-packages.md#用独立-sdk-制作应用包)。
@@ -39,23 +45,35 @@ epntool package install hello --feed dist --scope app
 
 ### 侧滑输入法 epass-ime
 
-[输入引擎](../epass_applications/applications/common/ime/engine.c)和 [LVGL 覆盖层](../epass_applications/applications/common/ime/overlay.c)由 `epass_applications` 安装到 SDK。用 `pkg-config --cflags --libs epass-app epass-ime` 链接。每个前台进程同时打开一个输入窗口。窗口覆盖默认显示的顶层，沿用宿主的 LVGL 刷新循环。自绘程序可用自己的帧缓冲创建 LVGL 显示，参考 [RGB565 示例](../epass_applications/applications/common/ime/test_overlay.c)。只实现 `on_frame` 时 SDK 不初始化 LVGL。
+[输入引擎](../buildroot-next/package/epass-ime/src/engine.c)和 [LVGL 覆盖层](../buildroot-next/package/epass-ime/src/overlay.c)由独立的 [Buildroot 包](../buildroot-next/package/epass-ime/epass-ime.mk)构建。SDK 提供静态库 `libepass-ime.a`、`epass-ime/` 下的头文件和 `epass-ime.pc`。核心只链接 LVGL，使用系统正文字体。`epass_ime_hal.h` 是供应用使用的适配层，需要 `epass-app-common` 的 HAL 头文件。用 `pkg-config --cflags --libs epass-app epass-ime` 链接。每个前台进程同时打开一个输入窗口。窗口覆盖默认显示的顶层，沿用宿主的 LVGL 刷新循环。自绘程序可用自己的帧缓冲创建 LVGL 显示，参考 [RGB565 示例](../buildroot-next/package/epass-ime/src/test_overlay.c)。只实现 `on_frame` 时 SDK 不初始化 LVGL。
 
-触摸条从上到下分四区，对应屏幕上半部四行。轻触输入大字，从该行短滑输入箭头旁的内容。短滑回到起点取消。触点块沿右侧移动，进度条前 600 毫秒填满，后 600 毫秒换色。按住 300 毫秒后滑动即可选词，停在边缘连续滚动，松手上屏。没有预编辑拼音时同一手势选择标点、空格或更多符号。保持静止 1.2 秒进入功能页，子页长按返回。
+D1s 主程序、应用和输入法共用[触摸条布局](../buildroot-next/package/epass-ime/src/epass_touch_layout.h)。在 360 × 640 设计画布上，右侧轨道从 y=64 到 y=336，输入法四行各占 68 个单位。菜单布局独立。位置调整只影响显示，触摸条上报的 0–1023 仍按每 256 个位置划分一区。
+
+轻触输入大字，从该行短滑输入箭头旁的内容。短滑回到起点取消。触点块沿右侧移动，进度条前 600 毫秒填满，后 600 毫秒换色。按住 600 毫秒，等第一段进度填满后滑动即可选词，停在边缘连续滚动，松手上屏。没有预编辑拼音时同一手势选择标点、空格或更多符号。保持静止 1.2 秒进入功能页，子页长按返回。
 
 | 起点 | 上滑 | 点按 | 下滑 |
 |---|---|---|---|
 | 1 | — | ABC | DEF |
 | 2 | 首选或空格，英文切大小写 | GHI | JKL |
 | 3 | PQRS | MNO | 退格 |
-| 4 | WXYZ | TUV | — |
+| 4 | WXYZ | TUV | 完成（仅编辑主页无待选拼音时） |
 
-中文用九键编码，支持单音节全拼和内置词组的全拼、简拼。输入「明日方舟」依次点 3、上滑 3、下滑 1、上滑 4，再上滑 2。英文先选组再点字母。功能页点 1、2、3 切中文、英文、数字，点 4 完成编辑或发送 Enter，第 3 段下滑取消编辑或退出直输。数字页的退格在功能页第 4 段上滑。
+编辑主页提示「轻触选大字，短滑选小字」。中文空框显示简拼示例，英文先选组再选字母。中文、英文和数字均可从第 4 段下滑完成编辑，滑回起点取消本次操作。终端和投屏直输不响应这个快捷操作。
+
+中文用九键编码，支持单音节全拼、词组全拼和简拼。输入「明日方舟」依次点 3、上滑 3、下滑 1、上滑 4，再上滑 2。英文先选组再点字母。功能页点 1、2、3 切中文、英文、数字，点 4 完成编辑或发送 Enter，第 3 段下滑取消编辑或退出直输。数字页的退格在功能页第 4 段上滑。
+
+[epass-ime-data](../buildroot-next/package/epass-ime-data/epass-ime-data.mk) 固定 [Rime 简体拼音](https://github.com/rime/rime-pinyin-simp) 版本，随词库安装 Apache-2.0 许可、作者和改动说明。[词库生成器](../buildroot-next/package/epass-ime-data/compile.py) 按设备正文字体过滤缺字，保留多音词读法，每个简拼编码保留最多 8 个高频通用词。[方舟及项目专词](../buildroot-next/package/epass-ime-data/arknights.tsv) 单独维护，干员名取自 Ark-Models 中文默认干员快照，拼音按音节用空格分开，异读另列。专词简拼不占通用词名额。
+
+[查询器](../buildroot-next/package/epass-ime/src/dictionary.c) 在首次输入中文编码时只读映射 `/usr/share/epass-ime/words.bin`，按编码长度和前两位分桶，二分查找剩余编码。候选解码到已有缓冲区，关闭窗口时解除映射。密码、英文和 HID 直输不触发查词。文件缺失或头部不匹配时仍可使用内置字表和基础词组。
+
+D1s 主程序的无线网络、名片和徽章重命名，以及哔哩哔哩搜索使用编辑模式。终端和 USB、无线副屏使用直输模式。PC 预览和 F1C 的名片编辑保留按键菜单。
+
+在 `buildroot-next/` 执行 `make epass-ime-rebuild` 更新 SDK，再执行 `make epass_applications-rebuild epass_drm_app-rebuild epass-remote-disp-rebuild` 重新链接宿主。首次从应用合集内置版本迁移时，把这三个宿主目标的 `-rebuild` 换成 `-reconfigure`。哔哩哔哩等独立应用须使用更新后的 SDK 重新构建。修改词表或字体后执行 `make epass-ime-data-rebuild`。词库在系统镜像中共享，调试时单独同步 `output/target/usr/share/epass-ime/`，先上传临时文件再同目录改名替换，避免截断已映射文件。仅更新词条时重新打开输入法即可。
 
 普通 LVGL 应用在选择输入项时调用下列入口，销毁显示或输入设备前调用 `epass_ime_close()`。回调在输入线程同步执行，文本仅在回调内有效。返回 false 可拒绝提交并保留草稿。完成或取消成功后库自行关闭，回调中不要销毁窗口或重入打开。
 
 ```c
-#include <epass_ime_hal.h>
+#include <epass-ime/epass_ime_hal.h>
 #include <media_platform.h>
 #include <string.h>
 
