@@ -116,6 +116,8 @@ epntool usb devinfo
 
 首次启用依赖新版 bootloader 的深睡功能时，先用 `epntool flash --via usb --only bmc --dry-run` 核对两项，再一并更新。`--only bmc` 不能与 `--no-bmc` 同用。[BMC 休眠与恢复](../packages/bmc_fw/README.md#休眠与恢复) · [目标选择](../buildroot-next/package/epntool/epntool.py)
 
+工具在预检中列出能否初始化空片。首刷需要 BMC 应用、bootloader 和同目录的 `partition-table.bin`、`ota_data_initial.bin`。初始选槽必须是 `ota_0`。如果缺少初始文件，普通更新仅支持已有分区表的设备。
+
 ### 空白板与出厂重置
 
 - **空白板首刷**用 `epntool flash --manual-fel --bmc --model "ArkEPassNext R0.5" --dry-run`。从能由主机识别的 D1s 原生 FEL 开始，选择系统镜像、Logo、带 srgnboot 与 CH32 的 BMC 应用及 bootloader。当 ESP 分区表扇区全部为 FF 时，刷写器使用发布包中的分区表和初始 OTA 数据，把 BMC 安装到 ota_0 并执行回读。已有分区表时按设备布局定位活动应用槽。空白 ESP 首刷需要随包的 bootloader。[ESP 首刷和回读实现](../buildroot-next/flasher/flash_esp.py)
@@ -124,6 +126,10 @@ epntool usb devinfo
 工位可用 `--bridge-bin /path/to/bridge-srgncity.bin` 指定独立桥镜像。出厂重置使用支持 USB 下载控制请求的 uopbridge 和 Buildroot 提供的 WCH OpenOCD。更新源码后在构建树运行 `make -j8 uopbridge-rebuild host-epntool-reinstall`，确保桥镜像和主机工具配套。需要手动进 FEL 时加 `--manual-fel`，遇到旧桥按提示在同一端口再次进入 FEL。`--factory` 要求完整重装，和 `--only`、`--no-logo`、`--no-bmc`、`--no-bmc-bl` 互斥。
 
 OpenOCD 打印 WCH-LinkE 版本后若在 `init` 报 `failed to connect with riscvchip`，说明 USB 桥已响应，CH32 的 SWIO 握手失败。若已识别 CH32，但后续报调试模块版本错误，检查是否用了带读槽时序修复的桥镜像。新版桥启用 D1s 指令和数据缓存，并为位间高电平和读取换向留出时间。如果仍失败，检查 D1s PG13 到侧键板 CH32 SWIO 的连通性，以及 PG6 复位线。OpenOCD 的双线调试提示是通用报错，板上使用单线 SWIO。
+
+每次进入 FEL 时，工具都会重新确认 D1/F133 芯片与原 USB 端口。单个 FEL 阶段中 USB 设备重新枚举时会停止写入。请保持原 USB 线连接，排除多台设备同时进入 FEL 的情况，核对目标后再继续。
+
+普通 USB 桥进入 ESP 下载模式后，如果在首次写入前连接或切换波特率失败，工具只会向同一端口、同一次枚举的原桥请求恢复启动。请检查设备重新上线及运行版本。若已经开始写入或回读失败，保持供电并用原桥修复。
 
 ### 系统刷写期间的模式切换
 
@@ -172,6 +178,20 @@ epntool ota-wifi --via usb --ap --bmc --no-boot --no-rootfs --dry-run
 主机 OTA 默认更新 boot、rootfs，可用 `--opensbi` 或 `--bmc` 增选目标。`--no-boot` 排除 boot 分区，只提交不重启用 `--no-reboot`。Wi-Fi STA 模式把 `--ap` 换为 `--ssid 网络名`，密码按提示输入。已有 Wi-Fi 会话可用 `--url` 并提供会话令牌。
 
 主机组合 OTA 先暂存 BMC，再由**当前运行的 BMC** 提供 srgnboot 写入所选 NAND 分区，最后统一提交。首次切换直接刷写协议前，先单独更新含新版首级的 BMC 并重启。若组合升级中断，先核对 BMC 暂存、提交状态及已写分区，避免直接改刷其他目标。手机整包要求和暂存处理见[组合 OTA](ota-and-packages.md#组合-ota)，有线恢复见 [USB 恢复步骤](#ota-中断后的-usb-恢复)。[目标选择与预检](../buildroot-next/flasher/ota.py) · [无线协议实现](../buildroot-next/flasher/bmc_ota.py)
+
+### 分帧 OTA 提交确认和延迟重启
+
+操作前记录已配对设备的 ID 和本轮命令打印的最后一份 END 回执。会话号用十进制。`bmc` 表示只更新 BMC，`system` 表示只更新 NAND，`combined` 表示组合更新。组合更新使用最后一份 NAND 镜像的会话号和长度。将下例中的变量替换为本轮记录。
+
+```sh
+epntool ota-status --mac "$BLE" --device-id "$ID"
+```
+
+- 若 `ota-finish` 超时，提交结果未知。先核对设备 ID、会话、目标和持久化字节数。仅当同一轮 END 已完成且仍待提交时，执行 `epntool ota-finish --mac "$BLE" --device-id "$ID" --target "$TARGET" --session "$SESSION" --size "$BYTES"`。如果设备已经提交，工具只查询，不再提交。
+- 若使用 `--no-reboot` 或已确认 BMC 提交，执行 `epntool ota-reboot --mac "$BLE" --device-id "$ID" --target "$TARGET" --session "$SESSION" --size "$BYTES"`。纯系统更新提交后使用 `epntool boot --mac "$BLE"`。
+- 若重启回复丢失，设备可能已启动。重新连接并核对运行版本和槽位，避免重复发送重启或重新上传。状态不全、会话不同、需要修复其他分区时，工具停止操作。
+
+仅通过 Wi-Fi 直传 ESP 备用槽时，没有分帧 END 回执。请通过原 Wi-Fi 固件接口检查暂存和运行槽，按该接口的独立流程处理。
 
 ## 刷后回读
 

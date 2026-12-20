@@ -11,6 +11,12 @@ Buildroot [系统版本](../buildroot-next/board/rhodesisland/epass-next/release
 
 核对已有产物时，将 `output/images/esp/manifest.json` 的 `srgnboot_sha256` 与 `output/images/srgnboot.bin` 的 SHA-256 对照。清单的 `source_revision` 指向 BMC 源码。覆盖构建时 `source_url` 为 `local-override`，另看 `source_dirty` 与 `source_tree_sha256`。无 Git 元数据时提交和修改状态为空，仍有源码摘要。安装及发布时还会核对应用描述、版本和 `app_elf_sha256`。[镜像与内嵌固件检查](../buildroot-next/package/epass-bmc-firmware/build.py)
 
+## 更新 BMC 内嵌的救援首级
+
+修改桥或救援首级后先运行 `make uopbridge-rebuild`，再运行 `make epass-bmc-firmware`。恢复桥、正常首级或触控镜像重新安装后，BMC 会在下次构建重新嵌入对应文件。安装和整包发布会检查救援首级的头部、校验和以及 BMC 中的实际内容。发现旧镜像时先重新构建，保留上一套已通过校验的产物。
+
+清单的 `recovery_spl_sha256` 对应 `output/images/uopbridge/d1s-recovery-spl.bin`。从没有该字段的旧构建目录升级时，先运行一次 `make epass-bmc-firmware-rebuild`。
+
 ## 从哪个存储器启动
 
 1. BMC 在 D1s 的 SPI0 上模拟启动 NAND，BootROM 从中读取 eGON 镜像到 SRAM。镜像中的 `srgnboot.bin` 由 Buildroot 构建，并在编译 BMC 应用时嵌入。改了首级后，要重建 `srgnboot` 和 `epass-bmc-firmware` 并更新 BMC，设备下次上电才会使用新代码。[BMC 打包依赖](../buildroot-next/package/epass-bmc-firmware/epass-bmc-firmware.mk) · [首级入口](../packages/srgnboot/main.c)
