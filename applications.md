@@ -179,6 +179,8 @@ D1s 速度档使用 128 行绘制缓冲、最多 256 KiB 的主菜单 C8 行缓�
 
 新素材写 `epconfig.json` 的整数 `version: 3`。设备需同时更新 `epass-operators` 和 `app_720`，两者均接受到 v3。索引条目中的 `bytes` 是安装目录各层普通文件的总字节数，不跟随符号链接。无法完整统计时省略该字段。它与[在线素材库](eppk-repository.md)中的 ZIP 下载大小可能不同。
 
+批量发送干员素材前，先装好目标 SD 卡。设备会在批次开始时记录挂载实例和素材目录。中途换卡、重新挂载或收到换卡通知后，原批次不能向卡上继续写入。遇到 `ESTALE` 时，先结束当前批次，核对目标卡和已写入的素材，再开新批次补发剩余项。只发到系统盘时无需插卡。
+
 覆盖干员素材中断时，先保留正式目录和 `.epass-operators-<批次号>`。如果正式目录缺失，启动恢复会还原 `.original`。如果正式目录仍在，系统核对 UUID、上传清单、文件长度、摘要和循环视频，全部通过才移除备份。校验失败时保留两份目录，按[覆盖中断后的恢复](../buildroot-next/package/epass-operators/README.md#覆盖中断后的恢复)处理。
 
 在素材的 `epconfig.json` 中用 `overlay.type` 选择通行证。[主程序](https://github.com/rhodesepass/drm_app_neo/blob/c69bac82364e2f7c203ef1ae5cf6690e9e000d88/src/overlay/opinfo.c)等待 `overlay.options.appear_time` 指定的微秒数，再播放 **3 秒**入场。切换干员时，屏幕上可见的旧通行证用 **0.5 秒**退场，同时预载下一位干员的素材，随后播放新素材的 `transition_in`。入场中途切换时直接从当前画面退场。
@@ -247,6 +249,7 @@ epntool sync-apps --dry-run --only quick_start
 epntool sync-apps --only quick_start
 ```
 
+- 多台通行证接入时用 `epntool sync-apps --serial "$APP_SERIAL" --only quick_start` 指定目标。省略 `--serial` 时应只连接一台有序列号的管理 APP 设备。建目录、上传、刷新应用列表均沿用第一次选定的序列号。设备断开时请核对连接后重试。`--dry-run` 无需连接设备。
 - `--only quick_start` 会重建 `epass_applications`，只上传选中的应用目录；`--only epass_drm_app` 会更新 `app_720` 和资源。无筛选时，按 `SYNC_APPS` 清单依次同步。清单在重建前会检查 `output/target` 是否已有目标文件，所以首次新增应用应先用 Buildroot 构建对应包，再运行同步命令。[选择和上传逻辑](../buildroot-next/package/epntool/epntool.py)
 - 副屏用 `epntool sync-apps --only epass-remote-disp --dry-run` 核对同步清单，确认后去掉 `--dry-run`。接收器和 `drivers.iso` 同步到 `/usr/local/epass-debug/components/display/`。若只改了应用列表里的启动脚本，选择 `--only wifi_display`。
 - 改静态库后，把实际链接它的包也加入本次重建。例如修改 `srgnvdec` 后验证主程序和视频播放器，用 `epntool sync-apps --only srgnvdec epass_drm_app video_player`。只上传 `srgnvdec_play` 更新的是诊断工具。

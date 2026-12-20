@@ -117,6 +117,10 @@ file "$out/menu.bmp"
 - **改触摸或显示**：先用[板端输入回放](input-testing.md)复现手势，再取[板端截图](screen-capture.md)核对界面。电极灵敏度、面板亮度、闪烁、撕裂和物理拔插需要在实物上观察；截帧只能说明采样时可读的缓冲内容。
 - **新板整机检查**：在已配置的 Buildroot 树执行 `make -j8 epass-factory-qc` 生成工位包。工位通过 FEL 加载 RAM 自检，按 SID 保存报告。根据报告分别记录自动检测、操作员目视和跳过项。[工位操作与报告说明](../buildroot-next/factory-qc/README.md)
 
+使用带发布基准的工位包恢复检查时，运行 `python3 qc.py --resume --verify-installed`。工位会先比较运行中的 RAM 自检基准和当前包的 `installed.sha256`，再核对 OpenSBI、boot、rootfs 的长度与摘要。若基准缺失或不匹配，请从正确的工位包重新启动自检。输入复测 `--inputs` 需单独运行。
+
+结束自检后查看报告的 `park`，C3 和 CH32 的 `OK`、`PASS` 均表示正常停测。遇到停测超时、面板未退出或进程异常时，查看 `park_details` 和 `park_status`。停测信息与测试判定分别记录。
+
 ### 侧滑输入法
 
 引擎回放只需要 C 编译器。用 [测试用例](../buildroot-next/package/epass-ime/src/test.c) 检查编码、字节限制、滑选、长按、控制键和 HID 事件。

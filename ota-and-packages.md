@@ -30,7 +30,8 @@ epntool package repair video_player
 epntool package remove video_player
 # 明确安装指定旧版
 epntool package install "$OLDER_EPPK" --allow-downgrade
-epntool package poll "$JOB"
+# APP_SERIAL 为提交作业时的设备序列号
+epntool package poll "$JOB" --serial "$APP_SERIAL"
 ```
 
 用已校验的应用目录制作独立仓库。例如在工作区外选定新的 `FEED`，提高修订号后试装，再查看候选版本。
@@ -251,7 +252,7 @@ tar -tzf "$ARCHIVE"
 
 ### 作业回执与修复
 
-不论目标盘，设备都在 `/overlay/persist/packages/jobs/<job>/` 保存 `request.json` 和 `status.json`。选择 NAND 时也在这里暂存 `image.eppk`。**提交后失联先用 `epntool package poll "$JOB"` 查询**。只有尚未提交的作业可以用相同的 `job`、`storage` 和 `scope` 发送协议请求 `discard`，它不能撤销安装。
+不论目标盘，设备都在 `/overlay/persist/packages/jobs/<job>/` 保存 `request.json` 和 `status.json`。选择 NAND 时也在这里暂存 `image.eppk`。**提交后失联先用 `epntool package poll "$JOB" --serial "$APP_SERIAL"` 查询**。只有尚未提交的作业可以用相同的 `job`、`storage` 和 `scope` 发送协议请求 `discard`，它不能撤销安装。 提交后的自动轮询只等待原设备。另开终端查询时应明确指定原设备序列号。
 
 | 作业状态 | 后续操作 |
 | --- | --- |
@@ -272,6 +273,8 @@ tar -tzf "$ARCHIVE"
 
 ### 在手机上安装或移除 SD 卡应用
 
+手机显示作业待确认时，请重新连接原设备查询，待结果明确后再提交下一项。切换设备后需重新选择降级目标或待移除的应用。操作成功后若读取应用列表失败，先刷新列表再继续。
+
 应用支持 SD 卡且管理器能确认挂载状态时，安装弹窗才显示「系统盘」和「SD 卡」。读不到启动标识或挂载号时，系统盘仍可用，卡上应用的「移除」按钮会置灰。**换卡、重新挂载或设备重启后**，从「应用 → 应用包 → ⋮ → 读取已安装应用」刷新，再选择目标盘或要移除的副本。拔插同一张卡也要重新确认。
 
 [管理器](../epass-next-mobile/androidApp/src/main/java/cc/iccmc/epassnext/wireless/PackageControls.kt) 将选择绑定到 Linux 的 `/proc/sys/kernel/random/boot_id` 和清单中的 `sdMount`，降级二次确认也沿用这两个值。`prepare` 后，手机先读取 `/overlay/persist/packages/jobs/<job>/request.json`，核对作业、操作、范围、目标盘和设备实际记录的 `boot`、`mount`。记录缺失或不符时，停止上传和提交。[板端](../buildroot-next/package/epass-packages/src/install.c) 在提交时核对本次启动标识，处理作业时再检查挂载号。无卡可返回 `ENODEV`（19），旧作业失效可返回 `ESTALE`（116）。这些检查针对软件包作业。
@@ -290,6 +293,10 @@ tar -tzf "$ARCHIVE"
 1. **准备 BMC。** 本轮包含 BMC 时，`ota-bmc` 取消旧暂存，再将本轮镜像写到 ESP 备用槽。仅写 NAND 时，手机先查询 BMC，有上轮未提交的暂存就发 `ota-abort`，确认暂存已清除后才进入 NAND 维护。若 BMC 已提交，先重启并核对版本。
 2. **写入 NAND。** 有 NAND 目标时，BMC 启动 srgnboot，依次写入选中的 OpenSBI、boot、rootfs，保留 data。每个镜像使用独立会话，切换前清空上一项进度。手机分别显示「已传输」和「已回读」，核对回执的会话号、序号和接收偏移，收到 `state=4` 的 END 确认且 `durable` 等于镜像长度后才继续。
 3. **核对并提交。** 手机通过 [Wi-Fi 状态接口或蓝牙 `ota-status`](../epass-next-mobile/androidApp/src/main/java/cc/iccmc/epassnext/wireless/ManagementHttp.kt) 再读 BMC 暂存与提交状态。本轮包含 BMC 时应有暂存，仅更新 NAND 时应无暂存。状态无效、BMC 已提交或暂存情况与本轮目标不符时，手机停止操作。核对通过后发送 `ota-finish`。确认提交后，启动命令为 `ota-reboot`（含 BMC）或 `boot`（仅 NAND）。
+
+救援入口请选择 `epass_bmc` 的 ESP32-C3 应用镜像。管理器在进入维护前检查芯片、应用描述头和项目名，选择引导程序会被拒绝。
+
+同一次运行中，管理器收到成功提交回执后会保留原设备的启动操作。断线重连及点启动时都会核对 `ota-status`。新固件还需确认 `finished=1` 和 `repair=0`。旧固件缺少这两个字段时，管理器会核对其余完整状态和本次最后一帧回执。提交后等待启动期间请勿重复上传。若已退出管理器或未收到提交回执，请先检查设备状态。
 
 ### 分区修复和提交回执
 
