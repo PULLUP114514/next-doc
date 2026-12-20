@@ -10,7 +10,7 @@ USB DFU 和无线 OTA 复用正常启动的 `ePASS next`、`RHODES megatrends` �
 
 进度条按**当前镜像已接收字节数**计算，切换目标时重新计数。屏幕分别列出 `Received` 和 `Written`。两条路径都在块回读通过后更新 `Written` 和 `LAST BYTE`。opensbi 会先整包接收和校验，再集中写入，此时进度条在接收过程中就会移动，写入前 `LAST BYTE` 保持 `--`。USB 完成 flush、OTA 通过整包校验和结束确认后才显示 100%。`rootfs` 擦除分区剩余空间时停留在 99% 和 `Finalizing`。独立回读仍用 `epntool verify`。仅更新 BMC 或通过 USB 桥写外设时不经过这套界面。
 
-仅写系统时，Mostima flags 的 bit 3（`0x08`）请求 srgnboot 在 DFU 正常退出后通过 UART3 发送结束维护帧，由 C3 冷启动 D1s。组合更新使用 bit 4（`0x10`），在首次 FEL 时把外设桥预装到 `0x40110000`。信箱偏移 `0x18` 为 32 位小端长度，随后是 32 字节 SHA-256。两个退出标志互斥。网页在组合更新时另置 bit 5（`0x20`）选择 WebUSB 接口。CLI 保持 bit 5 为零，两端使用同一镜像。srgnboot 在写入前核对桥镜像，完成后以 M 模式从桥偏移 8 进入。交接前的 `EPASS-DFU-NEXT` 通知 BMC 将下次启动模式设回正常启动，不打断当前桥。旧 BMC 首次升级时还可能在外设回读后多枚举一次 FEL。切换失败后回到 FEL 的设备仍需在原端口确认身份。
+仅写系统且没有可预装的桥时，Mostima flags 的 bit 3（`0x08`）请求 srgnboot 在 DFU 正常退出后通过 UART3 发送结束维护帧，由 C3 冷启动 D1s。CLI 使用配套桥时（含仅写 NAND）及网页组合更新使用 bit 4（`0x10`），在首次 FEL 时把外设桥预装到 `0x40110000`。信箱偏移 `0x18` 为 32 位小端长度，随后是 32 字节 SHA-256。两个退出标志互斥。网页在组合更新时另置 bit 5（`0x20`）选择 WebUSB 接口。CLI 保持 bit 5 为零，两端使用同一镜像。srgnboot 在写入前核对桥镜像，完成后以 M 模式从桥偏移 8 进入。交接前的 `EPASS-DFU-NEXT` 通知 BMC 将下次启动模式设回正常启动，不打断当前桥。旧 BMC 首次升级时还可能在外设回读后多枚举一次 FEL。切换失败后回到 FEL 的设备仍需在原端口确认身份。
 
 USB DFU 的下载请求只提供当前块长度。`epntool flash` 和发布包的 `flash.sh` 通过 Mostima 信箱在偏移 `0x0a` 写入 `UI`，从 `0x0c` 起依次写入 opensbi、boot、rootfs 的 32 位小端镜像字节数，未选中的位置填零。首级拒绝写入未选中的分区。OTA 直接使用 BEGIN 帧里的总长度。[USB 信箱](../buildroot-next/flasher/flash.py) · [板端显示](../srgnboot/boot_logo.c)
 
@@ -63,6 +63,8 @@ epntool usb devinfo
 - **默认系统更新**用 `epntool flash --dry-run`。写入 NAND 的 opensbi、boot、rootfs，并通过桥接用发行 Logo 替换 ESP 中的开机图；默认保留已有 BMC 应用、CH32 固件和 Linux data。若需要保留自定义开机图，加 `--no-logo`。未指定 `--model` 时，保留现有 BMC 型号。
 
 普通 USB 桥更新 BMC 或 Logo 时，刷写工具通过桥的 USB 控制请求进入下载模式，回读通过后再请求正常复位。esptool 连接和写入结束均使用 `no-reset`，桥不支持控制请求时停止操作。
+
+- **只更新 BMC 应用**用 `epntool flash --via usb --only bmc --no-bmc-bl --dry-run`。核对后去掉 `--dry-run`，写入并回读 ESP 当前活动槽，保留 bootloader、NAND 和开机图。省略 `--no-bmc-bl` 会同时写入 bootloader。`--bmc` 会在原有目标上追加 BMC。
 - **只更新 boot、rootfs** 用 `epntool flash --only boot rootfs --via usb --dry-run`。如需主动切 FEL，`--via usb` 通过运行中的 APP 请求 BMC。DFU 仅接收所选两个镜像，前提是设备已使用配套的 srgncity 首级。单独使用 `--only logo` 会跳过系统 DFU。[维护环境](../srgnboot/flash.c)
 - **空白板首刷**用 `epntool flash --manual-fel --bmc --model "ArkEPassNext R0.5" --dry-run`。从能由主机识别的 D1s 原生 FEL 开始，选择系统镜像、Logo、带 srgnboot 与 CH32 的 BMC 应用及 bootloader。当 ESP 分区表扇区全部为 FF 时，刷写器使用发布包中的分区表和初始 OTA 数据，把 BMC 安装到 ota_0 并执行回读。已有分区表时按设备布局定位活动应用槽。空白 ESP 首刷需要随包的 bootloader。[ESP 首刷和回读实现](../buildroot-next/flasher/flash_esp.py)
 - **三芯片出厂重置**先执行 `epntool flash --factory --dry-run`，确认产物后运行 `epntool flash --factory`。D1s 对 NAND 执行 scrub、重扫坏块并重装 opensbi、boot 和 rootfs。CH32 通过 WCH OpenOCD 全片擦除主 Flash、写入触控固件并回读整片。ESP 擦除整片 NOR，再写入并回读 bootloader、发布分区表、初始 OTA 数据、ota_0 的 BMC 应用和发布 Logo。Linux 用户数据、BMC 配置和板端 BLE 绑定都会清除。通过 BLE 使用设备前需要重新配对。
@@ -71,7 +73,9 @@ epntool usb devinfo
 
 OpenOCD 打印 WCH-LinkE 版本后若在 `init` 报 `failed to connect with riscvchip`，说明 USB 桥已响应，CH32 的 SWIO 握手失败。若已识别 CH32，但后续报调试模块版本错误，检查是否用了带读槽时序修复的桥镜像。新版桥启用 D1s 指令和数据缓存，并为位间高电平和读取换向留出时间。如果仍失败，检查 D1s PG13 到侧键板 CH32 SWIO 的连通性，以及 PG6 复位线。OpenOCD 的双线调试提示是通用报错，板上使用单线 SWIO。
 
-系统阶段按 **D1s FEL → srgnboot → USB DFU → D1s 复位** 执行。初始已运行 uopbridge 时，主机发送 `0x52` 请求复位 D1s，由 BMC 预置的状态进入 FEL。已经在原生 FEL 时可直接继续。在正常系统中默认通过 BLE 请求 FEL，`--via usb` 改由 APP 请求。使用 `--manual-fel` 时，刷写器等待手动进入 FEL，包括启动时已经枚举了桥的情况。纯系统刷写结束后直接冷启动。组合更新在 DFU 后直接进入 uopbridge，使用专用桥接线路写外设。自选旧桥缺少维护入口时才需从 FEL 再加载。R0.5 的 FEL 加载桥复用齿轮救援画面，显示 USB FEL 注入原因并省略 BMC 和 BLE 字段。长按电源键 2 秒由 BMC 执行关机。DDR 或屏幕初始化失败时仍继续枚举 USB。保持同一物理 USB 连接，按工具提示处理模式切换。结束时应看到该端口重新枚举为正常 USB 模式。[完整 USB 流程](../buildroot-next/package/epntool/epntool.py)
+系统阶段按 **D1s FEL → srgnboot → USB DFU → D1s 复位** 执行。初始已运行 uopbridge 时，主机发送 `0x52` 请求复位 D1s，由 BMC 预置的状态进入 FEL。已经在原生 FEL 时可直接继续。在正常系统中默认通过 BLE 请求 FEL，`--via usb` 改由 APP 请求。使用 `--manual-fel` 时，刷写器等待手动进入 FEL，包括启动时已经枚举了桥的情况。配套的 uopbridge 在首次 FEL 时预装，DFU 结束后进入桥接。仅写 NAND 时由桥请求正常启动，缺少配套桥时由 srgnboot 直接请求冷启动。组合更新通过桥写入外设。自选旧桥缺少维护入口时才需从 FEL 再加载。R0.5 的 FEL 加载桥复用齿轮救援画面，显示 USB FEL 注入原因并省略 BMC 和 BLE 字段。长按电源键 2 秒由 BMC 执行关机。DDR 或屏幕初始化失败时仍继续枚举 USB。保持同一物理 USB 连接，按工具提示处理模式切换。结束时应看到该端口重新枚举为正常 USB 模式。[完整 USB 流程](../buildroot-next/package/epntool/epntool.py)
+
+USB 更新 BMC 或同时写入 NAND 与开机图时，工具在回读通过后检查 NVS 中的 `app_ota/pending`。仅写 NAND 时，连续两次请求正常启动后仍停在配套桥上才检查。若该键置位，工具只标记删除这一项并回读整个 NVS 核对。仅写开机图不会清除标志。上次 OTA 中断后，须选齐受影响的系统分区。
 
 普通刷写保留 data。`--wipe` 会擦除 Linux 用户数据，`--scrub` 会强擦整片 D1s NAND 并重扫坏块，仅在任务明确要求相应操作时使用。
 

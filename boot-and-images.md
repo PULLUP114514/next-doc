@@ -79,6 +79,6 @@ Buildroot 将可分发镜像写在 `buildroot-next/output/images/`。物理 NAND
 
 首次切换到直接刷写协议时，无线系统更新前须先单独更新 BMC 应用并重启。USB 从主机注入新首级，可以直接进行组合更新。
 
-- **USB 更新系统镜像**：`epntool flash --dry-run` 查看计划。系统阶段由 D1s 原生 FEL 装入 srgnboot，由它根据信箱进入 DFU 并写 SPI1 NAND。仅刷 NAND 时由 srgnboot 通知 BMC 正常启动，组合更新则直接接手预装的外设桥。操作前确认物理端口与型号，模式切换后重新核对。普通更新保留 data，清数据和全片擦除须明确选择。[USB 实现](../buildroot-next/flasher/flash.py) · [维护入口与 DFU 分区](../srgnboot/flash.c)
+- **USB 更新系统镜像**：`epntool flash --dry-run` 查看计划。系统阶段由 D1s 原生 FEL 装入 srgnboot，由它根据信箱进入 DFU 并写 SPI1 NAND。使用配套桥时，DFU 完成后进入预装的外设桥。仅刷 NAND 时由桥请求正常启动，缺少配套桥时由 srgnboot 通知 BMC 启动。操作前确认物理端口与型号，模式切换后重新核对。普通更新保留 data，清数据和全片擦除须明确选择。[USB 实现](../buildroot-next/flasher/flash.py) · [维护入口与 DFU 分区](../srgnboot/flash.c)
 - **无线系统 OTA**：在已运行的设备上可用 `epntool ota-wifi --via usb --ap` 通过 USB 建立 BMC 的 Wi-Fi 会话，再通过 HTTP 上传。BMC 复位 D1s，首级探测到维护请求后直接进入阶段 2，接收并写入选定分区。系统默认更新 boot 和 rootfs。Linux 运行时的文件传输与维护模式的 OTA 是两条独立链路。仅更新 BMC 应用走 ESP 自身的 OTA 槽，包含 srgnboot 和触控固件。[OTA 主机流程](../buildroot-next/flasher/ota.py) · [首级维护实现](../srgnboot/ota.c)
 - **核对写入结果**：重启并进入 APP USB 模式后，运行 `epntool verify --only boot rootfs`。工具按本地镜像的字节长度计算 SHA-256，并和设备对相应分区的读回摘要比较。功能验收还需观察实际启动、显示和目标应用行为。[校验实现](../buildroot-next/package/epntool/epntool_device.py)
