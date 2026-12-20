@@ -1,5 +1,40 @@
 # 测试、日志与现场取证
 
+## SPI NAND 与 FEL 擦除
+
+在已有完整镜像和 host-epntool 的工作区根目录运行。以下测试使用模拟寄存器、模拟 NAND 和本地镜像，不会擦写设备。
+
+```sh
+out=$(mktemp -d)
+make -j8 -C packages/srgnboot test
+cc -O2 -Wall -Wextra -Werror -Ipackages/srgnboot -Ipackages/srgnboot/boot-common \
+    buildroot-next/package/srgnboot/test-erase-nand.c -o "$out/test-erase-nand"
+"$out/test-erase-nand"
+buildroot-next/output/host/lib/epntool/venv/bin/python -m unittest discover \
+    -s buildroot-next/package/epntool -p test_erase.py
+```
+
+首级测试覆盖 READ ID、ECC、坏块缓存、频率回退、设备树和维护擦除范围。FEL 测试覆盖只探测不解锁、三种容量的最后一批、越界拒绝、保留坏块和空白校验失败。主机测试检查每批回执和异常中止。接板验收还需对照芯片型号、Linux 的 MTD 分区大小和实际读写。仅在明确允许清空设备时执行[擦回空片待刷](flashing.md#擦回空片待刷)。
+
+### 用户卷扩容
+
+在工作区根目录用 [QEMU 测试](../buildroot-next/package/epass-tools/test-grow-vm.sh)验证[已有用户卷自动扩容](boot-and-images.md#已有用户卷自动扩容)。主机需有 x86_64 静态 BusyBox、可静态链接的 C 编译器、rsync、mtd-utils、cpio 和 QEMU。使用内建 nandsim、UBI、UBIFS、LZO、UBIFS 扩展属性、devtmpfs、procfs、sysfs、串口控制台并支持 gzip initramfs 的 x86_64 测试内核。先重建 epass-tools 生成空 UBIFS 模板。下面的 `KERNEL_IMAGE` 指向测试内核。
+
+```sh
+make -j8 -C buildroot-next epass-tools-rebuild
+KERNEL_IMAGE="$KERNEL_IMAGE" bash buildroot-next/package/epass-tools/test-grow-vm.sh
+```
+
+虚拟机用 Linux NAND 模拟器和真实 UBI、UBIFS，替代板上的分区名和 BMC 控制节点。按 128 → 256、256 → 512、128 → 512 MiB 三种组合检查文件系统可用空间增长和重复启动。注入控制请求失败、临时卷文件损坏、切换前失败和切换后扩容失败，重新挂接 UBI 后检查文件内容、属主、权限、硬链接、符号链接、FIFO、白化设备及扩展属性。每组都应出现 `DATA_GROW_PASSED`。实机还需检查迁移时长、BMC 超时、断电重启和实际挂载容量。
+
+另可在主机单独运行[布局与恢复出厂测试](../buildroot-next/board/rhodesisland/epass-next/tests/test_layout.py)。它使用 BusyBox 和临时目录，恢复出厂用例还会编译主程序中的 `factory_reset.c`。请将 `DRM_SRC` 指向已应用[主程序补丁](../buildroot-next/package/epass_drm_app/)的源码目录。以下示例适用于已展开配方源码的默认输出树。
+
+```sh
+rev=$(awk '$1 == "EPASS_DRM_APP_VERSION" { print $3 }' buildroot-next/package/epass_drm_app/epass_drm_app.mk)
+DRM_SRC="$PWD/buildroot-next/output/build/epass_drm_app-$rev" \
+    python3 buildroot-next/board/rhodesisland/epass-next/tests/test_layout.py
+```
+
 ## 无线文件与管理器
 
 从[工作区根目录](workspace.md#仓库与目录)运行。第一组用主机 C 编译器验证 [BLE 请求限制](../packages/bmc_fw/tests/test_ble_read_files.py)和 [Linux 文件服务](../packages/bmc_fw/tests/test_wifi_files.py)，需要 UBSan、本机回环和 Unix 套接字。第二组运行 Android 单元测试，环境见[手机工程](../epass-next-mobile/README.md)。两组都不需要接设备。
@@ -84,7 +119,7 @@ file "$out/menu.bmp"
 
 ### 侧滑输入法
 
-从工作区根目录运行[引擎测试](../buildroot-next/package/epass-ime/src/test.c)。它检查九键输入、选词、按住预览、终端按键和字节上限，只需主机 C 编译器。
+引擎回放只需要 C 编译器。用 [测试用例](../buildroot-next/package/epass-ime/src/test.c) 检查编码、字节限制、滑选、长按、控制键和 HID 事件。
 
 ```bash
 ime=buildroot-next/package/epass-ime/src
@@ -93,7 +128,25 @@ cc -std=c11 -Wall -Wextra -Werror "$ime/engine.c" "$ime/dictionary.c" "$ime/test
 "$out/epass-ime-test"
 ```
 
-安装主机版 LVGL 和 pkg-config 后，沿用上面的 `ime` 和 `out`，用 `cmake -S "$ime" -B "$out/build" -DBUILD_TESTING=ON -DIME_FONT="$FONT"` 配置，`FONT` 指向可读的中文字体文件。执行 `cmake --build "$out/build" -j8` 和 `ctest --test-dir "$out/build" --output-on-failure`。有字体时登记 `ime_overlay`，主机存在 `/usr/share/epass-ime/words.bin` 时另登记 `ime_dictionary`。只看到 `ime` 通过时，尚未覆盖显示和外部词库。
+先在 Buildroot 构建 `epass-ime-data`，再从工作区根目录沿用上面的 `ime` 和 `out` 运行词库测试。
+
+```bash
+dict="$PWD/buildroot-next/output/target/usr/share/epass-ime/words.bin"
+cc -std=c11 -O2 -DIME_DICTIONARY="\"$dict\"" "$ime/engine.c" "$ime/dictionary.c" "$ime/test_dictionary.c" -o "$out/epass-ime-dict"
+"$out/epass-ime-dict"
+```
+
+词库测试追加参数 `all` 时从标准输入逐行读取「九键编码 词条」并检查候选。设备内存测试用 SDK 编译 `test_memory.c`，在进程内用 LVGL 分块缓冲重放输入，无需接管屏幕。参数 `engine` 只跑输入引擎，遍历四位编码。`once` 回放一轮界面，不带参数回放三轮。对比同一程序有无词库时的匿名内存、词库映射 RSS、私有脏页及关闭后的释放情况。整机 MemAvailable 受其他进程影响，不能直接当作词库开销。
+
+```bash
+. buildroot-next/output/host/environment-setup
+$CC -O2 -UNDEBUG "$ime/test_memory.c" $(pkg-config --cflags --libs epass-ime) -o /tmp/ime-mem-check
+epntool usb put --perm 0755 /tmp/ime-mem-check /tmp/ime-mem-check
+epntool usb exec --shell-timeout 60000 /tmp/ime-mem-check engine
+epntool usb exec --shell-timeout 280000 /tmp/ime-mem-check
+```
+
+另开未加载交叉编译环境的终端进行主机测试，`ime` 仍指向上面的源码目录，`BUILD` 指向主机构建目录。主机有 LVGL 9.5 的 pkg-config 文件和 FreeType 支持时，执行 `cmake -S "$ime" -B "$BUILD" -DIME_FONT="$FONT"`，其中 `FONT` 是正文字体的绝对路径。执行 `cmake --build "$BUILD"` 和 `ctest --test-dir "$BUILD" --output-on-failure`，检查 RGB565 编辑页、ARGB8888 副屏、回调和输入释放。主程序和应用各自的测试构建另跑 `ctest --test-dir "$BUILD" -R 'input_evdev|input_gestures' --output-on-failure`。`test_ime_overlay` 可选第一参数为仓库外的候选帧文件路径，第二参数用 `light` 或 `dark` 选择主题，第三参数为首屏原始帧文件路径。主机存在 `/usr/share/epass-ime/words.bin` 时 CTest 才会登记 `ime_dictionary`，可用 `ctest --test-dir "$BUILD" -N` 核对。
 
 实机分别检查触摸条两端、跨区短滑、按住后滑选超过 1.2 秒、静止长按、边缘滚动以及中途切屏。确认取消编辑保留旧值，终端中文选词前无输出，密码不在窗口明文回显，投屏中止后不会向下一会话发送旧按键。
 

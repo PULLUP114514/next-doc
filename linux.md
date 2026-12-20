@@ -10,6 +10,16 @@ BOE 面板和 sun4i DRM 驱动内建。DSI 使用 mixer → TCON 路由，TCON T
 
 视频引擎的 MBUS QoS 在正常启动时由首级设为 3。data 卷的 UBIFS 使用 `bulk_read` 加快连续读。用户态通过 DRM/KMS、V4L2 m2m、TinyALSA 和 USB gadget configfs 使用板级驱动。musl 的 XTheadVector 字符串实现按 4 KiB 页做向量搜索，拷贝使用 e8/m4。
 
+## SPI1 NAND
+
+[补丁 0060](../buildroot-next/board/rhodesisland/epass-next/patches/linux/0060-mtd-spinand-heyangtek-hyf2gq4u.patch)在 Linux 7.3.9 的 HeYangTek 驱动中加入 HYF2GQ4UAACAE 和 HYF2GQ4UADCAE。两种封装都用 `9F 00` 读取 `C9 52`。共 2048 块，每块 64 页，每页 2048 字节数据和 128 字节 OOB。每 512 字节由片内 ECC 纠正最多 14 位。OOB 每组含 8 字节元数据和 24 字节校验码，共四组，首组前两个字节保留给坏块标记。原有 `C9 21` 的 64 字节 OOB 布局保持不变。[规格书第 31–34 页](https://img.eecart.com/dev/file/part/spec/HYF2GQ4UAACAE-HeYangTek.pdf#page=31)
+
+两种器件都用状态寄存器 C0 的位 5、4 表示 ECC 结果。`00` 无错误，`01` 已纠正但没有精确位数，按纠错强度的一半上报，`10` 不可纠正，`11` 已纠正且达到上限。
+
+HYF2GQ4U 的 SPI1 频率上限为 75 MHz。[首级交接](boot-and-images.md#镜像与分区如何对应)按 `C9 52` 识别型号，交接上限为 75 MHz 时在 `flash@0` 添加 `allwinner,spi-one-cycle-at-75mhz`。[补丁 0062](../buildroot-next/board/rhodesisland/epass-next/patches/linux/0062-spi-sun6i-hyf2gq4u-sample.patch)让普通传输和 SPI-MEM 共用此设置。仅带标记的设备在实际时钟为 75 MHz 时使用一周期延迟（SDM=0、SDC=1、SDC1=0），保留四线读取。其他器件即使分频到 75 MHz 也不改变采样。更新时需同时安装配套 BMC 和 boot 镜像。
+
+[补丁 0061](../buildroot-next/board/rhodesisland/epass-next/patches/linux/0061-power-supply-epass-boot-grow.patch)允许 preinit 通过 `/sys/class/power_supply/epass-bmc/bmc_control` 发送 `boot-grow-start` 和 `boot-grow-done`，仅在[旧用户卷迁移](boot-and-images.md#已有用户卷自动扩容)时调整 APP READY 等待时间，不改变 READY 状态。
+
 ## 内核体积与加固
 
 内核保留 kallsyms。initrd 和解压器、perf、RISC-V IOMMU、多余的 cpufreq
@@ -101,8 +111,8 @@ dmesg | grep -Ei 'spi-nand|ubi[01]|ubifs|preinit'
 ```
 
 - **分区大小**。设备树的 `reg` 是两个大端 32 位数，起点为 `0x02740000`。128、256、512 MiB 对应的 data 长度分别是 `0x058c0000`、`0x0d8c0000`、`0x1d8c0000`。对照 `/proc/mtd` 的 `data` 行和 `ubi1/mtd_num`。若大容量板仍用基准长度，先核对正常启动时 BMC 内嵌的首级。[芯片型号与总线时序](hardware-and-firmware.md#spi1-系统-nand)
-- **HYF2GQ4U**。[补丁 0060](../buildroot-next/board/rhodesisland/epass-next/patches/linux/0060-mtd-spinand-heyangtek-hyf2gq4u.patch)支持 ID `C9 52`，每页 2048 字节数据和 128 字节 OOB，保留最前两字节坏块标记，ECC 要求为每 512 字节纠正 14 位。仅在首级写入上述布尔属性且实际频率为 75 MHz 时，[补丁 0062](../buildroot-next/board/rhodesisland/epass-next/patches/linux/0062-spi-sun6i-hyf2gq4u-sample.patch)才对该器件启用一周期采样。`spi-max-frequency` 是上限，无法单凭该值确定实际时钟。
-- **卷和文件系统**。`avail_eraseblocks` 是尚未分给卷的逻辑块数，`df` 显示卷内的文件系统空间。按卷名找 `rootfs_data`，复制迁移后卷编号可能变化。若分区已变大而卷仍小，查[用户卷扩容条件](boot-and-images.md#用户卷扩容)及 `preinit` 日志。[补丁 0061](../buildroot-next/board/rhodesisland/epass-next/patches/linux/0061-power-supply-epass-boot-grow.patch)让 `/sys/class/power_supply/epass-bmc/bmc_control` 接受迁移脚本的 `boot-grow-start` 和 `boot-grow-done`，供首帧 READY 前使用。
+- **频率上限**。`spi-max-frequency` 不能单独证明实际时钟。HYF2GQ4U 的采样标记及生效条件见 [SPI1 NAND](#spi1-nand)。
+- **卷和文件系统**。`avail_eraseblocks` 是尚未分给卷的逻辑块数，`df` 显示卷内的文件系统空间。按卷名找 `rootfs_data`，复制迁移后卷编号可能变化。若分区已变大而卷仍小，查[用户卷扩容条件](boot-and-images.md#已有用户卷自动扩容)及 `preinit` 日志。
 - **无线写入扩列图**。`/dispimg` 与 `/overlay/persist/dispimg` 指向同一目录。[epnfiles](../buildroot-next/board/rhodesisland/epass-next/src/epnfiles_dispimg.h) 为该卷保留 5 MiB 余量。覆盖时须先容纳完整新图，不能提前扣除旧图占用。即使 `df` 显示仍有剩余，按块取整后的写入也可能返回 `ENOSPC`（28）。[容量检查与测试](../buildroot-next/package/epass-tools/README.md)
 
 ### SD 卡格式化与换卡

@@ -33,8 +33,8 @@ git clone https://github.com/rhodesepass/next-doc.git next-doc
 - **发布第三方应用**见[上架指南](app-publishing.md)，从公开源码、提交登记 PR 到提醒维护者，首次上架和后续更新都适用。
 - **开发联网应用**见 [BMC TCP 与应用 TLS](connections.md#bmc-tcp-与应用-tls) 和 [哔哩哔哩客户端](https://github.com/inapp123/epass-bilibili)。
 - **跟踪启动过程**见[启动、存储与维护](boot-and-images.md)。正常启动和无线 OTA 使用 BMC 内嵌的首级，USB DFU 使用主机从镜像目录注入的首级。
-- **核对 NAND 容量或升级后可用空间**见[芯片与分区](hardware-and-firmware.md#spi1-系统-nand)、[用户卷扩容](boot-and-images.md#用户卷扩容)和[运行时检查](linux.md#检查运行时的-nand-与用户卷)。
-- **刷写设备**见[刷写与回读操作](flashing.md)。改首级或 BMC 时可[只更新 BMC 应用](flashing.md#只更新-bmc-应用)。无线更新中断时先查 [USB 恢复方法](flashing.md#ota-中断后的-usb-恢复)。
+- **核对 NAND 容量或升级后可用空间**见[芯片与分区](hardware-and-firmware.md#spi1-系统-nand)、[用户卷扩容](boot-and-images.md#已有用户卷自动扩容)、[运行时检查](linux.md#检查运行时的-nand-与用户卷)和[模拟测试](testing.md#spi-nand-与-fel-擦除)。
+- **刷写设备**见[网页端首次刷机](flashing.md#网页端首次刷机)、[擦回空片待刷](flashing.md#擦回空片待刷)和[刷写与回读操作](flashing.md)。改首级或 BMC 时可[只更新 BMC 应用](flashing.md#只更新-bmc-应用)。无线更新中断时先查 [USB 恢复方法](flashing.md#ota-中断后的-usb-恢复)。
 - **维护在线仓库**见 [ePass 静态仓库 v3](eppk-repository.md)，包括全量清单、按版本声明兼容性、固件历史版本和组件降级。
 - **发布、安装和排查软件更新**可查阅 [OTA 与软件包管理](ota-and-packages.md)，包括固件 ZIP、独立发布的系统组件和应用、NAND 和 FAT32 安装、rootfs 换版隔离及 CH32 随首级更新。
 - **恢复中断的安装或找回旧文件**见 [SD 安装空间和中断恢复](ota-and-packages.md#sd-安装空间和中断恢复)、[作业回执与修复](ota-and-packages.md#作业回执与修复)和[导出旧层](ota-and-packages.md#导出旧层和恢复个人文件)。
