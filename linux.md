@@ -10,6 +10,14 @@ BOE 面板和 sun4i DRM 驱动内建。DSI 使用 mixer → TCON 路由，TCON T
 
 视频引擎的 MBUS QoS 在正常启动时由首级设为 3。data 卷的 UBIFS 使用 `bulk_read` 加快连续读。用户态通过 DRM/KMS、V4L2 m2m、TinyALSA 和 USB gadget configfs 使用板级驱动。musl 的 XTheadVector 字符串实现按 4 KiB 页做向量搜索，拷贝使用 e8/m4。
 
+## SPI1 NAND
+
+[补丁 0060](../buildroot-next/board/rhodesisland/epass-next/patches/linux/0060-mtd-spinand-heyangtek-hyf2gq4u.patch)在 Linux 7.3.9 的 HeYangTek 驱动中加入 HYF2GQ4UAACAE 和 HYF2GQ4UADCAE。两种封装都用 `9F 00` 读取 `C9 52`。共 2048 块，每块 64 页，每页 2048 字节数据和 128 字节 OOB。每 512 字节由片内 ECC 纠正最多 14 位。OOB 每组含 8 字节元数据和 24 字节校验码，共四组，首组前两个字节保留给坏块标记。原有 `C9 21` 的 64 字节 OOB 布局保持不变。[规格书第 31–34 页](https://img.eecart.com/dev/file/part/spec/HYF2GQ4UAACAE-HeYangTek.pdf#page=31)
+
+两种器件都用状态寄存器 C0 的位 5、4 表示 ECC 结果。`00` 无错误，`01` 已纠正但没有精确位数，按纠错强度的一半上报，`10` 不可纠正，`11` 已纠正且达到上限。HYF2GQ4U 的 80 MHz 上限和 data 分区长度由[首级交接](boot-and-images.md#镜像与分区如何对应)写入设备树。更换芯片后需同时使用带型号支持的 BMC 内嵌首级和 Linux 镜像。
+
+[补丁 0061](../buildroot-next/board/rhodesisland/epass-next/patches/linux/0061-power-supply-epass-boot-grow.patch)允许 preinit 通过 `bmc_control` 发送 `boot-grow-start` 和 `boot-grow-done`，仅在[旧用户卷迁移](boot-and-images.md#已有用户卷自动扩容)时调整 APP READY 等待时间，不改变 READY 状态。
+
 ## 内核体积与加固
 
 内核保留 kallsyms。initrd 和解压器、perf、RISC-V IOMMU、多余的 cpufreq

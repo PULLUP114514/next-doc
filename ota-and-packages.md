@@ -114,7 +114,7 @@ epntool package remove "$APP_ID" --storage sd
 
 ### 把数据与可写层分开
 
-沿用 28 MiB rootfs 分区、[24 MiB 系统卷](../buildroot-next/board/rhodesisland/epass-next/ubinize.cfg)和 88.75 MiB data 分区。data 挂在 `/overlay`，各目录职责如下。
+沿用 28 MiB rootfs 分区和[24 MiB 系统卷](../buildroot-next/board/rhodesisland/epass-next/ubinize.cfg)。[data 分区](boot-and-images.md#镜像与分区如何对应)从 `0x2740000` 到 NAND 末尾，挂在 `/overlay`。各目录职责如下。
 
 | 位置 | 用途 | rootfs 换版时 |
 | --- | --- | --- |

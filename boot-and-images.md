@@ -47,7 +47,15 @@ srgnboot 通过 `/chosen/srgn,touch-signature` 将触控标识交给 Linux，内
 
 ## 根文件系统与用户数据
 
-[preinit](../buildroot-next/board/rhodesisland/epass-next/overlay/preinit) 在 `/overlay` 挂载 `ubi1:rootfs_data`。只有 UBI 正确挂接 data 且无已有卷时才创建新卷。已有卷挂载失败时保留数据并停止启动，由 BMC 接管救援。`/.factory_reset` 触发下一次启动的显式出厂清理，清除 NAND 上的设置、用户文件、包与隔离内容，不改 SD。
+[preinit](../buildroot-next/board/rhodesisland/epass-next/overlay/preinit) 确认 `ubi1` 对应 data 分区后，在 `/overlay` 挂载 `ubi1:rootfs_data`。只有卷数为零时才直接创建用户卷。已有用户卷无法挂载时保留数据并停止启动，由 BMC 接管救援。`/.factory_reset` 触发下一次启动的显式出厂清理，清除 NAND 上的设置、用户文件、包与隔离内容，不改 SD。
+
+### 已有用户卷自动扩容
+
+更换大容量 NAND 或启用完整 data 分区后，需配套更新 BMC、boot 和 rootfs。普通系统更新保留 data，首次开机请保持供电。已有数据必须可读，扩容不会跨芯片搬运数据。挂载 overlay 前，[epass-grow-data](../buildroot-next/board/rhodesisland/epass-next/overlay/usr/sbin/epass-grow-data) 根据 UBI 实际可分配的块数处理，保留坏块储备。
+
+- 若 UBIFS 超级块的 `max_leb_cnt` 足以覆盖目标，先只读挂载检查，再卸载并用 `ubirsvol` 增大卷，随后读写挂载时由 UBIFS 扩展文件系统。
+- 旧内核就地格式化的 UBIFS 通常把上限设为初始卷大小。此时在空闲块里创建以源文件系统 UUID 命名的临时卷，用 `epass-tools` 提供的空 UBIFS 镜像预留 4096 个逻辑擦除块的增长上限。原卷只读，复制全部目录、权限、硬链接、特殊文件和扩展属性。卸载并只读重挂临时卷，用 rsync 校验文件内容与元数据。无差异才通过 UBI 原子改名替换原卷，再将释放的空间并入新卷。
+- 临时卷需要至少与原卷等量的空闲块。有其他用途的卷、空间不足、BMC 拒绝延时、复制或校验失败时不替换原卷。切换前中断，下次启动从原卷重新复制。切换后中断，已校验的新卷使用原名，下次按原地扩容路径继续。没有空闲块和待续迁移时，直接挂载。
 
 [epass-layout](../buildroot-next/board/rhodesisland/epass-next/overlay/usr/sbin/epass-layout) 先核对新镜像中的 `/usr/lib/epass/rootfs-id`。内容变化时将上一组 upper 和 work 移入 `/overlay/system/retired`，启用新的 `/overlay/system/current/{upper,work}`。通过 `pivot_root` 保留只读根 `/rom`，再把持久目录分别挂到 `/root`、`/assets`、`/dispimg`、`/app`。软件包有独立的 NAND 和 FAT32 安装根。查看版本选择、调试覆盖和隔离内容导出方法见 [OTA 与软件包管理](ota-and-packages.md)。
 
@@ -55,19 +63,21 @@ srgnboot 通过 `/chosen/srgn,touch-signature` 将触控标识交给 Linux，内
 
 - BusyBox 按 `inittab` 完成 `mount -a` 后立即执行 `S01app start`。脚本在后台运行主程序监督循环、干员资源监听和 BMC 时间同步；稍后 `rcS --started /etc/init.d/S01app` 继续其余启动项并跳过已经启动的 S01app。[inittab](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/inittab) · [S01app](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/init.d/S01app)
 - 监督循环在 `/root` 下工作。挂载 SD 后，`epass-packages boot` 生成目录及 `/run/epass-packages/live/` 下的选用入口。启动 `drm_app/app_720`，等待 DRM DSI connector，初始化干员目录。缺少 `/root/.epass/.quick_start_done` 时先运行 `quick_start/quick_start`，再进主界面。
-- 首次设置由 `quick_start` 在首帧提交成功后写 `boot_ready`，BMC 收到 `APP READY` 后停止本轮启动计时并清零连续失败计数。常规开机由主程序首帧完成后握手。BMC 自 D1s 启动起等 30 秒，连续 3 次未收到握手即进入齿轮救援。[首次设置握手](../epass_applications/applications/quick_start/src/main.c) · [BMC 超时处理](../epass_bmc/main/bmc_debug.c)
+- 首次设置由 `quick_start` 在首帧提交成功后写 `boot_ready`，BMC 收到 `APP READY` 后停止本轮启动计时并清零连续失败计数。常规开机由主程序首帧完成后握手。BMC 通常等 30 秒，用户卷复制期间临时放宽至 5 分钟，结束后重新等 30 秒。连续 3 次未收到握手即进入齿轮救援。[首次设置握手](../epass_applications/applications/quick_start/src/main.c) · [BMC 超时处理](../epass_bmc/main/bmc_debug.c)
 - 主程序退出码由 S01app 解释。返回 0 结束监督，1 重挂 SD 后重启主程序，2 执行 `/tmp/appstart` 后重启，3 关机，5 执行 `srgn_config`，6 执行 `epass-remote-disp --wifi-managed`，接收器退出后重启主程序。其他退出码按崩溃处理，等待 2 秒后重启。[退出分派](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/init.d/S01app)
 - `S98epnfiles` 启动 Linux 侧文件服务。`S99usbaio` 独立监督 USB gadget，检测到 quick_start 或主程序后再等 3 秒才拉起 `usb_aio_handler`。因此从已看到主界面到主机 USB 枚举还有一段等待。[S98epnfiles](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/init.d/S98epnfiles) · [S99usbaio](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/init.d/S99usbaio)
 
 ## 镜像与分区如何对应
 
-Buildroot 将可分发镜像写在 `buildroot-next/output/images/`。物理 NAND 标称 128 MiB，下列数值均为字节偏移。修改布局时需对照 [镜像拼装脚本](../buildroot-next/board/rhodesisland/epass-next/post-image.sh)、[Linux 分区表](../buildroot-next/board/rhodesisland/epass-next/devicetree/linux/base/epass-next.dtsi)、[首级刷写分区表](../srgnboot/flash.c) 和 [首级读盘逻辑](../srgnboot/payload.c)。
+Buildroot 将可分发镜像写在 `buildroot-next/output/images/`。板级设备树以 128 MiB 为基准。srgnboot 按 [SPI1 NAND 型号表](../srgnboot/README.md#spi1-nand)识别 128、256 或 512 MiB，要求 2 KiB 页和 128 KiB 擦除块。下列数值均为字节偏移。修改布局时需对照 [镜像拼装脚本](../buildroot-next/board/rhodesisland/epass-next/post-image.sh)、[Linux 分区表](../buildroot-next/board/rhodesisland/epass-next/devicetree/linux/base/epass-next.dtsi)、[首级刷写分区表](../srgnboot/flash.c) 和 [首级读盘逻辑](../srgnboot/payload.c)。
 
 - `0x0000000 boot0`，256 KiB 保留区。正常首级由 BMC 供给。
 - `0x0040000 opensbi`，1 MiB，写 `opensbi.itb`，其中封装 `fw_dynamic.bin`。
 - `0x0140000 boot`，10 MiB，写 `boot.itb`。前 1 MiB 是设备树 FIT 槽，其后是封装 gzip 内核的 `kernel.itb`。
 - `0x0b40000 rootfs`，28 MiB，写 `rootfs.ubi`，含一个 24 MiB 的 `rootfs` 卷。[UBI 卷定义](../buildroot-next/board/rhodesisland/epass-next/ubinize.cfg)
-- `0x2740000 data`，余下 88.75 MiB，首次启动创建 `rootfs_data`。常规系统更新保留该分区。
+- `0x2740000 data`，延伸到芯片末尾。128、256、512 MiB 分别对应 88.75、216.75、472.75 MiB，实际可用空间还要扣除坏块、UBI 和文件系统开销。首次启动在空的 UBI 设备上按剩余空间创建 `rootfs_data`。常规系统更新保留该分区，满足条件的[已有用户卷自动扩容](#已有用户卷自动扩容)。
+
+首级先用 24 MHz 探测 SPI1，再按型号限速并复核 ID 和配置。加载 FIT 后只修改内存里的设备树，取板级和型号频率上限中较低的一项，复核失败且低速重试成功时限制为 24 MHz。只有标准布局的末尾 `partition@2740000` 会随容量扩展。USB 维护的 `--wipe` 从 data 起点扫描到片尾，`--scrub` 覆盖整片。更换芯片需同时检查 Linux 的 SPI NAND 驱动。HYF2GQ4U 需要带 `C9 52` 支持的首级和[配套 Linux 驱动](linux.md#spi1-nand)。
 
 ## 更新哪一层
 

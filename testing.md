@@ -1,5 +1,33 @@
 # 测试、日志与现场取证
 
+## SPI NAND 与 FEL 擦除
+
+在已有完整镜像和 host-epntool 的工作区根目录运行。以下测试使用模拟寄存器、模拟 NAND 和本地镜像，不会擦写设备。
+
+```sh
+out=$(mktemp -d)
+make -C srgnboot test
+cc -O2 -Wall -Wextra -Werror -Isrgnboot -Isrgnboot/boot-common \
+    buildroot-next/package/srgnboot/test-erase-nand.c -o "$out/test-erase-nand"
+"$out/test-erase-nand"
+buildroot-next/output/host/lib/epntool/venv/bin/python -m unittest discover \
+    -s buildroot-next/package/epntool -p test_erase.py
+```
+
+首级测试覆盖 READ ID、ECC、坏块缓存、频率回退、设备树和维护擦除范围。FEL 测试覆盖只探测不解锁、三种容量的最后一批、越界拒绝、保留坏块和空白校验失败。主机测试检查每批回执和异常中止。接板验收还需对照芯片型号、Linux 的 MTD 分区大小和实际读写。仅在明确允许清空设备时执行[擦回空片待刷](flashing.md#擦回空片待刷)。
+
+### 用户卷扩容
+
+在工作区根目录用 [QEMU 测试](../buildroot-next/package/epass-tools/test-grow-vm.sh)验证[已有用户卷自动扩容](boot-and-images.md#已有用户卷自动扩容)。主机需有 x86_64 静态 BusyBox、可静态链接的 C 编译器、rsync、mtd-utils、cpio 和 QEMU。使用内建 nandsim、UBI、UBIFS、LZO、UBIFS 扩展属性、devtmpfs、procfs、sysfs、串口控制台并支持 gzip initramfs 的 x86_64 测试内核。先重建 epass-tools 生成空 UBIFS 模板。下面的 `KERNEL_IMAGE` 指向测试内核。
+
+```sh
+make -C buildroot-next epass-tools-rebuild
+KERNEL_IMAGE="$KERNEL_IMAGE" bash buildroot-next/package/epass-tools/test-grow-vm.sh
+python3 tests/test_epass_layout.py
+```
+
+虚拟机用 Linux NAND 模拟器和真实 UBI、UBIFS，替代板上的分区名和 BMC 控制节点。按 128 → 256、256 → 512、128 → 512 MiB 三种组合检查文件系统可用空间增长和重复启动。注入控制请求失败、临时卷文件损坏、切换前失败和切换后扩容失败，重新挂接 UBI 后检查文件内容、属主、权限、硬链接、符号链接、FIFO、白化设备及扩展属性。每组都应出现 `DATA_GROW_PASSED`。实机还需检查迁移时长、BMC 超时、断电重启和实际挂载容量。
+
 ## 联网应用
 
 在工作区根目录使用主机编译器。以下测试用本地回环连接核对令牌、短写、二进制传输、EOF 和失效句柄。在线部分需要主机版 mbedTLS 3.6 和 Jansson，使用打包时的证书。主机桥接用 pthread 和本地函数调用替换 FreeRTOS、SPI 与 sysfs，保留实际 BMC TCP 处理和 SDK 命令编码。上板另测 Wi-Fi 重连、传输速率、SD 卡及播放。
