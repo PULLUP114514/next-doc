@@ -54,6 +54,10 @@ epntool usb devinfo
 
 ### 刷写入口
 
+`epntool flash --via usb --serial <序列号>` 需要从 APP 模式开始，不能同时指定 `--manual-fel`。先断开其他 FEL 或救援桥设备。工具在发出切换请求前锁定目标物理端口，切换后只接受原端口的唯一 D1s FEL。
+
+刷写 boot 前，主机校验 srgncity 设备树和偏移 1 MiB 的 Linux 内核。请选完整的 boot.itb。独立 OpenSBI 请选择 opensbi 目标。ESP 应用需带 epass_bmc 项目描述，引导程序另行校验。USB 传输使用私有临时副本，无线传输复用已校验的内存数据。本轮运行期间重新构建不改变传输内容。
+
 只切换到 FEL 时使用 `epntool fel`。它依次尝试 uopbridge、APP USB 和 BLE，也可用 `--via uop`、`--via app` 或 `--via ble` 指定单一通道。USB 发起的切换在同一物理端口确认 FEL 枚举。
 
 从原生 FEL 或齿轮救援启动设备上已有的系统时，保持 USB 连接并运行 `epntool boot --via usb`。只连接一台处于这两种模式的设备。已在救援桥时直接发送结束维护请求，原生 FEL 则先用 `xfel` 把桥加载到 SRAM。原生 FEL 路径在构建树根目录取 `output/images/uopbridge/bridge-srgncity.bin`，也可通过 `--bridge-bin PATH` 指定镜像。全程无需 BLE，不写入固件，成功以同一端口重新枚举为正常 USB 模式为准。[命令选项](../buildroot-next/package/epntool/README.md#usb-配网fel启动和只读校验)
@@ -74,6 +78,10 @@ OpenOCD 打印 WCH-LinkE 版本后若在 `init` 报 `failed to connect with risc
 系统阶段按 **D1s FEL → srgnboot → USB DFU → D1s 复位** 执行。初始已运行 uopbridge 时，主机发送 `0x52` 请求复位 D1s，由 BMC 预置的状态进入 FEL。已经在原生 FEL 时可直接继续。在正常系统中默认通过 BLE 请求 FEL，`--via usb` 改由 APP 请求。使用 `--manual-fel` 时，刷写器等待手动进入 FEL，包括启动时已经枚举了桥的情况。纯系统刷写结束后直接冷启动。组合更新在 DFU 后直接进入 uopbridge，使用专用桥接线路写外设。自选旧桥缺少维护入口时才需从 FEL 再加载。R0.5 的 FEL 加载桥复用齿轮救援画面，显示 USB FEL 注入原因并省略 BMC 和 BLE 字段。长按电源键 2 秒由 BMC 执行关机。DDR 或屏幕初始化失败时仍继续枚举 USB。保持同一物理 USB 连接，按工具提示处理模式切换。结束时应看到该端口重新枚举为正常 USB 模式。[完整 USB 流程](../buildroot-next/package/epntool/epntool.py)
 
 普通刷写保留 data。`--wipe` 会擦除 Linux 用户数据，`--scrub` 会强擦整片 D1s NAND 并重扫坏块，仅在任务明确要求相应操作时使用。
+
+### OTA 中断后的 USB 恢复
+
+**仅完整刷写 opensbi、boot 和 rootfs 后，USB 工具才会尝试清除升级保护。** 单刷 BMC、Logo 或只更新部分 NAND 会保留挂起标志。需要保留开机图、BMC 和用户数据时，可先用 `epntool flash --no-logo --dry-run` 核对计划。恢复需要配套 USB 桥和 ESP 串口权限。只修复个别分区可走[无线恢复流程](ota-and-packages.md#组合-ota)。
 
 ## 已运行设备的无线 OTA
 

@@ -226,6 +226,10 @@ epntool package remove "$APP_ID" --storage sd
 
 ### 组合 OTA
 
+分帧更新仅写系统时，电脑、网页和手机都会检查并清除上轮未提交的 BMC 暂存，提交前再次核对。含 BMC 和 NAND 的更新会根据 `ota-bmc` 成功回复中的 `combine=1` 使用 `ota-combine`，明确本轮 BMC 会话、SHA256 和所选系统分区。新固件拒绝普通 `ota` 隐式合并旧暂存，请先更新客户端。旧固件仍使用原组合命令。
+
+中断后查询 `ota-status` 的 `repair` 位图。boot 为 1，rootfs 为 2，OpenSBI 为 4，可相加。完整重传所有标记的分区后才能提交。若旧挂起记录没有分区信息，新固件会要求重传三个分区。网页进入提交阶段后不能中止。成功回复丢失时，只有同一会话的提交状态匹配才会开放启动。详见[分帧升级与中断恢复](../packages/bmc_fw/docs/ota-recovery.md)。
+
 沿用[现有维护链路](../buildroot-next/flasher/bmc_ota.py)。客户端先校验整个发布组合的平台、版本约束和镜像摘要。需要新系统接口的应用延至系统重启后安装。
 
 1. 组合中有 BMC 时先写 ESP 备用槽。涉及 NAND 时由 BMC 启动 srgnboot，依次写选中的 OpenSBI、boot、rootfs。维护环境只写系统分区，保留 data。USB DFU 和无线 OTA 共用新版 preinit 的换版逻辑。
