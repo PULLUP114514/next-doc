@@ -14,7 +14,9 @@ BOE 面板和 sun4i DRM 驱动内建。DSI 使用 mixer → TCON 路由，TCON T
 
 [补丁 0060](../buildroot-next/board/rhodesisland/epass-next/patches/linux/0060-mtd-spinand-heyangtek-hyf2gq4u.patch)在 Linux 7.3.9 的 HeYangTek 驱动中加入 HYF2GQ4UAACAE 和 HYF2GQ4UADCAE。两种封装都用 `9F 00` 读取 `C9 52`。共 2048 块，每块 64 页，每页 2048 字节数据和 128 字节 OOB。每 512 字节由片内 ECC 纠正最多 14 位。OOB 每组含 8 字节元数据和 24 字节校验码，共四组，首组前两个字节保留给坏块标记。原有 `C9 21` 的 64 字节 OOB 布局保持不变。[规格书第 31–34 页](https://img.eecart.com/dev/file/part/spec/HYF2GQ4UAACAE-HeYangTek.pdf#page=31)
 
-两种器件都用状态寄存器 C0 的位 5、4 表示 ECC 结果。`00` 无错误，`01` 已纠正但没有精确位数，按纠错强度的一半上报，`10` 不可纠正，`11` 已纠正且达到上限。HYF2GQ4U 的 80 MHz 上限和 data 分区长度由[首级交接](boot-and-images.md#镜像与分区如何对应)写入设备树。更换芯片后需同时使用带型号支持的 BMC 内嵌首级和 Linux 镜像。
+两种器件都用状态寄存器 C0 的位 5、4 表示 ECC 结果。`00` 无错误，`01` 已纠正但没有精确位数，按纠错强度的一半上报，`10` 不可纠正，`11` 已纠正且达到上限。
+
+HYF2GQ4U 的 SPI1 频率上限为 75 MHz。[首级交接](boot-and-images.md#镜像与分区如何对应)按 `C9 52` 识别型号，交接上限为 75 MHz 时在 `flash@0` 添加 `allwinner,spi-one-cycle-at-75mhz`。[补丁 0062](../buildroot-next/board/rhodesisland/epass-next/patches/linux/0062-spi-sun6i-hyf2gq4u-sample.patch)让普通传输和 SPI-MEM 共用此设置。仅带标记的设备在实际时钟为 75 MHz 时使用一周期延迟（SDM=0、SDC=1、SDC1=0），保留四线读取。其他器件即使分频到 75 MHz 也不改变采样。更新时需同时安装配套 BMC 和 boot 镜像。
 
 [补丁 0061](../buildroot-next/board/rhodesisland/epass-next/patches/linux/0061-power-supply-epass-boot-grow.patch)允许 preinit 通过 `bmc_control` 发送 `boot-grow-start` 和 `boot-grow-done`，仅在[旧用户卷迁移](boot-and-images.md#已有用户卷自动扩容)时调整 APP READY 等待时间，不改变 READY 状态。
 

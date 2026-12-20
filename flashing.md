@@ -57,6 +57,8 @@ epntool erase
 
 可用 `--usb-port PORT` 限定物理端口。APP 入口核对平台和架构，FEL 入口需操作者确认是目标板。`--dry-run` 只检查本地产物和工具，不连接设备。实际执行时，主机加载 srgnboot 包单独构建的 `erase-nand.bin`（`EPNER002`）到 SRAM。先探测型号和容量，不解锁或擦除。128、256、512 MiB 分别对应 1024、2048、4096 个 128 KiB 块。每批 8 块，板端解锁前重新核对 D1s SID、块数与范围。主机检查每批回执，未知容量、容量变化、进度不符或逐页空白校验失败时停止。已擦除的块不会恢复。
 
+擦除程序与首级使用同一份 NAND 驱动。HYF2GQ4U（`C9 52`）的 75 MHz 四线空白校验使用一周期采样延迟。切换到新版本后运行 `make srgnboot-rebuild` 更新构建目录中的 `output/images/erase-nand.bin`。这个主机辅助文件不在系统更新 ZIP 内。
+
 全部可用块通过校验后，通过 uopbridge 清空并回读 CH32 主 Flash，最后擦除 ESP NOR，核对整片空白摘要。保持供电，等待原 USB 端口和 SID 重新枚举为 FEL。此时可直接进入[网页端首次刷机](#网页端首次刷机)。[主机流程](../buildroot-next/package/epntool/epntool_erase.py) · [NAND 擦除程序](../buildroot-next/package/srgnboot/erase-nand.c)
 
 ## USB 更新与空白板首刷

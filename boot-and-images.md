@@ -77,7 +77,9 @@ Buildroot 将可分发镜像写在 `buildroot-next/output/images/`。板级设�
 - `0x0b40000 rootfs`，28 MiB，写 `rootfs.ubi`，含一个 24 MiB 的 `rootfs` 卷。[UBI 卷定义](../buildroot-next/board/rhodesisland/epass-next/ubinize.cfg)
 - `0x2740000 data`，延伸到芯片末尾。128、256、512 MiB 分别对应 88.75、216.75、472.75 MiB，实际可用空间还要扣除坏块、UBI 和文件系统开销。首次启动在空的 UBI 设备上按剩余空间创建 `rootfs_data`。常规系统更新保留该分区，满足条件的[已有用户卷自动扩容](#已有用户卷自动扩容)。
 
-首级先用 24 MHz 探测 SPI1，再按型号限速并复核 ID 和配置。加载 FIT 后只修改内存里的设备树，取板级和型号频率上限中较低的一项，复核失败且低速重试成功时限制为 24 MHz。只有标准布局的末尾 `partition@2740000` 会随容量扩展。USB 维护的 `--wipe` 从 data 起点扫描到片尾，`--scrub` 覆盖整片。更换芯片需同时检查 Linux 的 SPI NAND 驱动。HYF2GQ4U 需要带 `C9 52` 支持的首级和[配套 Linux 驱动](linux.md#spi1-nand)。
+首级先用 24 MHz 探测 SPI1，再按型号限速并复核 ID 和配置。加载 FIT 后只修改内存里的设备树，取板级和型号频率上限中较低的一项，复核失败且低速重试成功时限制为 24 MHz。只有标准布局的末尾 `partition@2740000` 会随容量扩展。USB 维护的 `--wipe` 从 data 起点扫描到片尾，`--scrub` 覆盖整片。
+
+HYF2GQ4U（`C9 52`）在 75 MHz 四线读取时延迟一周期采样。正常启动、DFU、无线维护和 `epntool erase` 共用此驱动，首级通过设备树把采样要求传给[配套 Linux 驱动](linux.md#spi1-nand)。其他型号仍使用各自的时钟和采样规则。
 
 ## 更新哪一层
 
