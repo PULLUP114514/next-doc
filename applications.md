@@ -173,7 +173,7 @@ static bool edit_name(char name[49])
 4. 前台程序需要接管屏幕。主程序先准备 `/tmp/appstart`，退出并将控制权交回 S01app；监护循环收到退出码 `2` 后执行该脚本。前台程序返回后，循环重新启动主界面。主程序退出码 `0` 结束循环，`1` 等待 2 秒再试，`3` 请求关机，`6` 启动 `epass-remote-disp --wifi-managed`。开发独立应用时，显示和输入可复用 [HAL](https://github.com/rhodesepass/epass-applications/tree/522369ce2dc1a692a7bbb6ee767cbb5c3aaac053/hal/include)，媒体界面可复用 [applications/common](https://github.com/rhodesepass/epass-applications/blob/522369ce2dc1a692a7bbb6ee767cbb5c3aaac053/applications/common/CMakeLists.txt)。
 5. USB 管理服务有独立的 [S99usbaio](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/init.d/S99usbaio) 监护，等主界面或快速上手出现后延迟启动。BMC 文件请求走 [S98epnfiles](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/init.d/S98epnfiles) 启动的另一个进程。排查 USB 文件传输和 Wi-Fi 文件传输时应分别看对应服务。
 
-`/rom/usr/bin/epass-packages refresh` 一次切换组件入口、快速上手和清单。`/run/epass-packages/catalog.json` 指向同一版本的 `live/catalog.json`。刷新失败时，上次发布的入口、清单和图标继续保留。换卡后请确认挂载状态并重新刷新。刷新不会撤销安装器已写入的文件，也不会替换运行中的进程。部署时请一起更新软件包管理器、启动脚本和无线文件服务，以便管理器仍能读到清单的实际大小。
+`/rom/usr/bin/epass-packages refresh` 一次切换组件入口、快速上手和清单。`/run/epass-packages/catalog.json` 指向同一版本的 `live/catalog.json`。刷新失败时，上次发布的入口、清单和图标继续保留。换卡后请确认挂载状态并重新刷新。刷新不会撤销安装器已写入的文件，也不会替换运行中的进程。部署时请一起更新软件包管理器、启动脚本、无线文件服务和板端 USB 服务，让手机和电脑都能读取清单的实际大小。USB 主机会自动分段读取超过 8 MiB 的清单。分段期间如应用列表发生变化，请[重新获取清单](../buildroot-next/package/usb_aio_handler/README.md#usb-应用清单读取)。
 
 ### 播放器与菜单切换
 
