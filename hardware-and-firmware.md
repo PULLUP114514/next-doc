@@ -57,6 +57,8 @@ SPI1 四线总线使用 PD10 作 CS、PD11 作 CLK，IO0～IO3 依次为 PD12、
 
 [Linux 续航接口](../buildroot-next/board/rhodesisland/epass-next/patches/linux/0059-power-supply-epass-bmc-time-to-empty.patch)从 SPI `reply[14]` 读取剩余秒数加 1，0 表示未知。`/sys/class/power_supply/epass-bmc/time_to_empty_now` 和 BLE `power-status` 的 `bat_tte_s` 按当前负载估算至 0% 的秒数，自动关机可能更早。充电、无有效负载信息或电池快照过期时，Linux 返回 `ENODATA`，BLE 返回 -1。BQ25601 无法测量实际电流，估值不能代替电流表。
 
+[新版 Linux 驱动](../buildroot-next/board/rhodesisland/epass-next/patches/linux/0063-power-expire-samples-and-retry-stream-close.patch)同时读取 EPCT 的 `reply[15]`（偏移 60，32 位小端）。配套 BMC 用 1 到 6000 表示本次电池采样还可使用的毫秒数。Linux 从发出请求时起计时，计入传输延迟。旧 BMC 返回 0 时沿用 6 秒兼容窗口。请同时更新 BMC 和内核，以便在 D1s 复位或采样延迟后及时隐藏过期估算。
+
 部署涉及 `boot.itb`、`esp/epass_bmc.bin` 和主程序 `epass_drm_app`。在工作区运行 `python3 -m unittest discover -s packages/bmc_fw/tests -p 'test_bat_gauge.py'` 验证调档、负载学习、插拔充电和低电量。实机复核时使用纯电池供电，固定前台内容，分别切换亮度和无线负载，每个状态保持至少 30 秒。在设备端记录 `actual_brightness`、`voltage_now`、`capacity`、`status` 和 `time_to_empty_now`。校准电流时还要用外部仪表记录整机电流。BLE 连接本身影响负载，断开对比时应在 D1s 本地留存数据。
 
 ## 固件从哪里改，产物在哪里

@@ -6,7 +6,7 @@ Buildroot [系统版本](../buildroot-next/board/rhodesisland/epass-next/release
 
 | 组件 | 配方锁定版 | 本次核对的本地联调版 |
 | --- | --- | --- |
-| [srgnboot](../buildroot-next/package/srgnboot/srgnboot.mk) | `bf4802c`，支持多容量 NAND 和 HYF2GQ4U 采样设置 | [`d326e01`](../packages/srgnboot/)，增加充电转开机确认、中断清理和 rootfs 最低好块数检查 |
+| [srgnboot](../buildroot-next/package/srgnboot/srgnboot.mk) | `bf4802c`，支持多容量 NAND 和 HYF2GQ4U 采样设置 | [`feedf36`](../packages/srgnboot/)，增加充电转开机确认、中断清理、rootfs 最低好块数检查和 SPI 调频失败检查 |
 | [bmc_fw](../buildroot-next/package/epass-bmc-firmware/epass-bmc-firmware.mk) | `6e872cc`，支持用户卷迁移等待窗口 | [`17eebed` 及工作树修改](../packages/bmc_fw/)，更新启动计数、关机重试和分区升级保护 |
 
 核对已有产物时，将 `output/images/esp/manifest.json` 的 `srgnboot_sha256` 与 `output/images/srgnboot.bin` 的 SHA-256 对照。清单的 `source_revision` 指向 BMC 源码。覆盖构建时 `source_url` 为 `local-override`，另看 `source_dirty` 与 `source_tree_sha256`。无 Git 元数据时提交和修改状态为空，仍有源码摘要。安装及发布时还会核对应用描述、版本和 `app_elf_sha256`。[镜像与内嵌固件检查](../buildroot-next/package/epass-bmc-firmware/build.py)
@@ -89,11 +89,12 @@ srgnboot 通过 `/chosen/srgn,touch-signature` 将触控标识交给 Linux，内
 ## init 怎样启动应用和服务
 
 - BusyBox 按 `inittab` 完成 `mount -a` 后立即执行 `S01app start`。脚本在后台运行主程序监督循环、干员资源监听和 BMC 时间同步；稍后 `rcS --started /etc/init.d/S01app` 继续其余启动项并跳过已经启动的 S01app。[inittab](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/inittab) · [S01app](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/init.d/S01app)
-- 监督循环在 `/root` 下工作。等待 SD 挂载任务结束后，`epass-packages boot` 先尝试[回收中断的安装任务](../buildroot-next/package/epass-packages/src/staging.c)，再生成目录及 `/run/epass-packages/live/` 下的选用入口。若包目录初始化失败，脚本回退到 `/rom` 中的内置组件和快速上手。脚本先检查主程序文件，最多等 3 秒让 DRM DSI connector 出现，再初始化干员目录。缺少 `/root/.epass/.quick_start_done` 且快速上手可执行时，先运行 `quick_start/quick_start`，退出后写入完成标记，再启动 `drm_app/app_720`。
-- 首次设置由 `quick_start` 在首帧提交成功后写 `boot_ready`，BMC 收到 `APP READY` 后停止本轮启动计时并清零连续失败计数。常规开机由主程序首帧完成后握手。BMC 通常等 30 秒，用户卷复制期间临时放宽至 5 分钟，结束后重新等 30 秒。连续 3 次未收到握手即进入齿轮救援。[首次设置握手](https://github.com/rhodesepass/epass-applications/blob/522369ce2dc1a692a7bbb6ee767cbb5c3aaac053/applications/quick_start/src/main.c) · [BMC 超时处理](../packages/bmc_fw/main/bmc_debug.c)
+- 板端重复执行 `/etc/init.d/S01app start` 会分别检查主监护、干员资源监听和校时进程，补启动已经退出的服务。执行 `stop` 或 `restart` 时，监护会一并终止本次会话中的前台应用和副屏接收器。等待约 4 秒仍有占用时命令失败，请先检查残留进程，再重试。
+- 监督循环在 `/root` 下工作。等待 SD 挂载任务结束后，`epass-packages boot` 先尝试[回收中断的安装任务](../buildroot-next/package/epass-packages/src/staging.c)，再生成目录及 `/run/epass-packages/live/` 下的选用入口。若刷新失败，脚本保留上次发布的入口和目录。首次启动还没有目录时，才尝试 `/rom` 中的内置组件和快速上手。缺少必要入口或存在同名目录冲突时，不写初始化标记。脚本先检查主程序文件，最多等 3 秒让 DRM DSI connector 出现，再初始化干员目录。缺少 `/root/.epass/.quick_start_done` 且快速上手可执行时，先运行 `quick_start/quick_start`，再启动 `drm_app/app_720`。只有在[向导末页确认](../buildroot-next/package/epass_applications/0001-guide-completion.patch)后才写入完成标记，中途退出会在下次启动时再次显示向导。
+- 首次设置由 `quick_start` 在首帧提交成功后写 `boot_ready`，BMC 收到 `APP READY` 后停止本轮启动计时并清零连续失败计数。常规开机须等待[主程序菜单或视频首帧提交成功](../buildroot-next/package/epass_drm_app/0027-confirm-first-presentation-and-index-all-images.patch)，且显示和 LVGL 线程仍在运行，才确认就绪。BMC 通常等 30 秒，用户卷复制期间临时放宽至 5 分钟，结束后重新等 30 秒。连续 3 次未收到握手即进入齿轮救援。[首次设置握手](https://github.com/rhodesepass/epass-applications/blob/522369ce2dc1a692a7bbb6ee767cbb5c3aaac053/applications/quick_start/src/main.c) · [BMC 超时处理](../packages/bmc_fw/main/bmc_debug.c)
 - 锁定版 BMC 在按键开机确认松手时，若还没 READY 会额外记一次失败。联调版仅在 READY 超时时记失败，前两次自动重试。D1s 正常运行后单独复位会重新开始等待，等待期间重复复位不延时。上轮残留的 READY 不能开启本轮文件服务。[联调版启动与复位处理](../packages/bmc_fw/docs/boot-power.md)
 - 主程序退出码由 S01app 解释。返回 0 结束监督，1 等待 2 秒后重启主程序，不卸载或重挂 SD，2 执行 `/tmp/appstart` 后重启，3 关机，5 执行 `srgn_config`，6 执行 `epass-remote-disp --wifi-managed`，接收器退出后重启主程序。其他退出码按崩溃处理，等待 2 秒后重启。[退出分派](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/init.d/S01app)
-- `S98epnfiles` 启动 Linux 侧文件服务。`S99usbaio` 独立监督 USB gadget，检测到 quick_start 或主程序后再等 3 秒才拉起 `usb_aio_handler`。因此从已看到主界面到主机 USB 枚举还有一段等待。[S98epnfiles](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/init.d/S98epnfiles) · [S99usbaio](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/init.d/S99usbaio)
+- `S98epnfiles` 等待软件包入口可执行，再启动 Linux 侧文件服务。`S99usbaio` 独立监督 USB gadget，检测到 quick_start 或主程序后再等 3 秒再检查 `usb_aio_handler`，入口尚未就绪时继续等待。因此从已看到主界面到主机 USB 枚举还有一段等待。[S98epnfiles](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/init.d/S98epnfiles) · [S99usbaio](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/init.d/S99usbaio)
 - 主程序缺失、不可执行或干员目录初始化失败时，S01app 创建 `/run/epass-mtp-rescue`，让 S99usbaio 跳过界面等待和 3 秒延迟。S01app 最多尝试 15 次 `usbaioctl select mtp`，每次失败后等 1 秒。`MTP rescue ready` 表示控制器接受请求，还需检查电脑是否已枚举。`MTP rescue unavailable` 表示重试用尽。该路径依赖 Linux 已启动，BMC 齿轮救援仍独立工作。
 
 ## 镜像与分区如何对应

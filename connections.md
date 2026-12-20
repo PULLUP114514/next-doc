@@ -238,9 +238,11 @@ BMC 状态里的 `unread` 是**待同步记录数**。Linux 主界面经 `ble_pa
 
 手动选择网络时，有已保存的网络就默认选中第一项，否则选中「创建临时热点」。复现菜单问题时从通行证手动进入，手机管理器自动启动会跳过此页。
 
+Android「设备 → 手机投屏」需要配套的 BMC、无线文件服务和副屏接收器。交接期间切换热点、交接过期或版本不匹配时，通行证保留或返回主界面。请核对网络后重新发起投屏。退出时如果关闭通知未获确认，Linux 在后续状态轮询中重试。若文件管理仍提示繁忙，请等待控制通信恢复。
+
 [副屏配方](../buildroot-next/package/epass-remote-disp/epass-remote-disp.mk)锁定的 [`c621a95`](https://github.com/rhodesepass/epass-remote-disp/blob/c621a959b123d18cc095bad6999aa2e1c74cb514/controls.c) 使用[侧滑输入法](applications.md#侧滑输入法-epass-ime)。收到视频后短按机身键，选「输入字符」即可发送按键。当前工作区的[本地覆盖](workspace.md#联调首级和-bmc) `8ea4a22` 仍使用[副屏字符菜单](../packages/epass-remote-disp/controls.c)。与新版应用库一起构建时，请先[检查副屏覆盖](workspace.md#联调首级和-bmc)。两版的网络选择页都使用双缓冲，LVGL 完成整帧绘制后才同步翻页。
 
-Linux [epass-cast](../packages/epass-remote-disp/linux/main.c) 默认按 VA-API、NVIDIA NVENC、CPU（x265）的顺序尝试 HEVC 编码。每个后端最多等待 5 秒获取首帧。重试沿用桌面门户授权，重新申请 PipeWire 连接。客户端收到完整首帧才发送配置和视频，首帧发出后通过桌面通知显示编码方式。传输失败或共享关闭时结束会话。显式选择 `--encoder va|nv|cpu` 可单独测试指定后端。
+Linux [epass-cast](../packages/epass-remote-disp/linux/main.c) 默认按 VA-API、NVIDIA NVENC、CPU（x265）的顺序尝试 HEVC 编码。每个后端最多等待 5 秒获取首帧。重试沿用桌面门户授权，重新申请 PipeWire 连接。客户端收到完整首帧才发送配置和视频，首帧发出后通过桌面通知显示编码方式。传输失败或共享关闭时结束会话。显式选择 `--encoder va|nv|cpu` 可单独测试指定后端。退出时先等编码进程 0.5 秒，再强制结束仍未退出的进程。再等 0.5 秒仍无响应时，客户端报告超时并继续清理显示和 USB 资源。
 
 Android 无线投屏使用硬件编码时从 2.5 Mbit/s 开始。按至少一秒的窗口统计封包和发送耗时，
 占比达到一半时下调目标码率，最低 400 kbit/s。连续三个窗口有足够画面变化且发送耗时占比

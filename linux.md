@@ -18,6 +18,8 @@ BOE 面板和 sun4i DRM 驱动内建。DSI 使用 mixer → TCON 路由，TCON T
 
 HYF2GQ4U 的 SPI1 频率上限为 75 MHz。[首级交接](boot-and-images.md#镜像与分区如何对应)按 `C9 52` 识别型号，交接上限为 75 MHz 时在 `flash@0` 添加 `allwinner,spi-one-cycle-at-75mhz`。[补丁 0062](../buildroot-next/board/rhodesisland/epass-next/patches/linux/0062-spi-sun6i-hyf2gq4u-sample.patch)让普通传输和 SPI-MEM 共用此设置。仅带标记的设备在实际时钟为 75 MHz 时使用一周期延迟（SDM=0、SDC=1、SDC1=0），保留四线读取。其他器件即使分频到 75 MHz 也不改变采样。更新时需同时安装配套 BMC 和 boot 镜像。
 
+首级及[Linux SPI 控制器](../buildroot-next/board/rhodesisland/epass-next/patches/linux/0065-spi-retry-clock-errors.patch)调频失败时终止本次传输。即使下次请求同样的频率，也会重新设置时钟。首级随 BMC 应用更新，内核随 `boot` 更新。
+
 [补丁 0061](../buildroot-next/board/rhodesisland/epass-next/patches/linux/0061-power-supply-epass-boot-grow.patch)允许 preinit 通过 `/sys/class/power_supply/epass-bmc/bmc_control` 发送 `boot-grow-start` 和 `boot-grow-done`，仅在[旧用户卷迁移](boot-and-images.md#已有用户卷自动扩容)时调整 APP READY 等待时间，不改变 READY 状态。
 
 ## 内核体积与加固
@@ -25,6 +27,8 @@ HYF2GQ4U 的 SPI1 频率上限为 75 MHz。[首级交接](boot-and-images.md#镜
 内核保留 kallsyms。initrd 和解压器、perf、RISC-V IOMMU、多余的 cpufreq
 governor、未接设备树的 i2c-gpio / gpio regulator / power-reset / mailbox，
 以及没有调用方的 RSA、AES、GCM 等算法已从 `linux.config` 去掉。zram 默认使用 LZO-RLE，UBIFS 支持 LZO。重启走 OpenSBI 的 SBI reset。
+
+板端 `/etc/init.d/S00zram start` 只有在交换设备启用后才调整 `swappiness`。失败时检查 `/proc/swaps` 和内核日志，排障后重新执行。脚本可重置未启用的半初始化设备，已经启用的交换设备会继续使用。
 
 内核关闭栈保护和函数入口的自动变量清零。用户态关闭
 `-fstack-protector-strong`、PIE 和 full RELRO。musl 不启用 FORTIFY。
@@ -39,6 +43,8 @@ srgnboot 将启动画面的帧缓冲交给 Linux，并为它保留 IOMMU 恒等�
 未使用 IOMMU 地址转换时会告警。
 
 [补丁 0038](../buildroot-next/board/rhodesisland/epass-next/patches/linux/0038-iommu-sunxi-keep-shared-L2-tables-and-flush-high-IOVAs.patch)修正 32 位 IOVA 高地址区的缓存失效范围回绕，并在局部解除映射时保留其他缓冲仍在使用的二级页表。
+
+[IOMMU 刷新超时](../buildroot-next/board/rhodesisland/epass-next/patches/linux/0064-iommu-propagate-invalidation-timeouts.patch)会使新映射失败。严格 DMA 路径保留未能解除的地址，连续故障可能耗尽可用地址。出现对应内核报错时，先排查超时原因再重启设备。
 
 ## 核心 / 系统
 
@@ -76,6 +82,8 @@ srgnboot 将启动画面的帧缓冲交给 Linux，并为它保留 IOMMU 恒等�
 | VE 编码 | JPEG/MJPEG 1080p60 | Cedrus 仅解码 | 无 |
 | CSI | 8-bit RAW/YUV，BT656/BT601 | 未编 `sun6i-csi` | — |
 | TVD | 2 路 CVBS IN，1 路解码 | 无 | — |
+
+板端运行 `cedrus-probe` 后，若格式协商失败或驱动替换了请求格式，程序会保留各布局的诊断输出并返回 1。`rot-probe` 设置失败返回 1，硬件异常、方向或色度未知、数据导出不完整时返回 2。自动检查需同时核对退出状态和诊断输出。
 
 ## 存储
 
@@ -116,6 +124,10 @@ dmesg | grep -Ei 'spi-nand|ubi[01]|ubifs|preinit'
 - **无线写入扩列图**。`/dispimg` 与 `/overlay/persist/dispimg` 指向同一目录。[epnfiles](../buildroot-next/board/rhodesisland/epass-next/src/epnfiles_dispimg.h) 为该卷保留 5 MiB 余量。覆盖时须先容纳完整新图，不能提前扣除旧图占用。即使 `df` 显示仍有剩余，按块取整后的写入也可能返回 `ENOSPC`（28）。[容量检查与测试](../buildroot-next/package/epass-tools/README.md)
 
 ### SD 卡格式化与换卡
+
+NAND 启动后，板端运行 `sdmount mount` 可补建已挂载卡的 `app` 和 `assets` 目录。热插拔后若主界面尚未就绪，后台先刷新应用清单，再重试通知。[epassctl](../buildroot-next/package/epassctl/0001-bound-ipc-wait.patch) 的本地连接、发送和接收分别限时 2 秒。超时返回非零，请确认主界面已启动后再重试。
+
+旧版 SD 启动分区处理只在最后一个独立的 `root=` 参数为 `/dev/mmcblk0p2`，且 `/` 或 `/rom` 确实来自该分区时启用。分区布局与预期不符时停止初始化共享区。
 
 [主程序](../buildroot-next/package/epass_drm_app/0026-sd-format-bind-confirmation-to-diskseq.patch)在进入确认页时读取内核的磁盘序号，确认后复核并获取 `/var/run/sdmount.lock`。重新插拔、换卡、取不到序号或挂载锁被占用时，退出维护页，核对卡后再进入确认。维护页退出时释放挂载锁和热插拔保护。
 
