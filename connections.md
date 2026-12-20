@@ -28,6 +28,8 @@ APP 管理接口将 D1s SID 的四个小端字格式化为 `EP-` 加 32 位十�
 
 网页端「工具 → 首次刷机」可直接从 FEL 启动，使用线上固件重装并清空系统盘和 BMC，支持填写型号。操作范围与启动复核见[网页端首次刷机](flashing.md#网页端首次刷机)。
 
+Windows 下 `ePass Web Bridge` 的 USB 2.00 全速设备描述符和 Microsoft OS 1.0 兼容 ID、接口 GUID 用于匹配 WinUSB。网页端「连接帮助」里的驱动包仅处理 FEL 和 DFU。首次授权仍需在浏览器选择 USB 桥。进入 ESP 下载模式或同步 ROM 时若设备断开或 USB 请求超时，网页会查找唯一匹配原序列号的桥，重新打开后重试一次握手，不自动重放擦写命令。
+
 ### BMC 无线更新网页
 
 [BMC 维护页](../packages/bmc_fw/web/ota.html)可通过蓝牙或设备 Wi-Fi 会话传输固件。无线更新 BMC 时先写备用槽。传输期间可点「中止更新」，中止不会撤销已写入的 NAND 内容。进入提交阶段后按钮停用。提交回执丢失时，[页面](../packages/bmc_fw/web/ota.js)查询 `ota-status`，同一会话已完成、升级保护已清除且 BMC 提交状态符合本轮目标时，才开放「启动已更新系统」。遇到「提交结果未确认」请先[检查设备状态](../packages/bmc_fw/docs/ota-recovery.md#网页中止)，勿直接重传。
