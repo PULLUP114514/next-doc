@@ -62,14 +62,18 @@ Android 管理器「设备 → 无线终端 → 逐字输入」按输入法已�
 
 ### 无线上传的协议路径与落盘路径
 
-手机端 [WirelessFiles.writeAtomicFrom](../mobile_app/shared/src/commonMain/kotlin/cc/iccmc/epassnext/wireless/WirelessFiles.kt) 对 BLE 和 Wi-Fi 使用相同的上传流程。以写入 `/root/music/song.mp3` 为例，手机在协议中排他创建 `/root/music/.epass-upload-abcd`，分块写入、回读校验后请求同目录改名。C3 仍按[原有 BLE 规则](../epass_bmc/main/ble_files.h)检查临时名称和目标目录。手机与 BMC 均无需知道物理暂存位置。
+手机端 [WirelessFiles.writeAtomicFrom](../mobile_app/shared/src/commonMain/kotlin/cc/iccmc/epassnext/wireless/WirelessFiles.kt) 对 BLE 和 Wi-Fi 使用相同的上传流程。以写入 `/root/music/song.mp3` 为例，手机在协议中排他创建 `/root/music/.epass-upload-abcd`，分块写入、回读校验后提交同目录更新。C3 仍按[原有 BLE 规则](../epass_bmc/main/ble_files.h)检查临时名称和目标目录。手机与 BMC 均无需知道物理暂存位置。
 
-Linux [epnfiles](../buildroot-next/board/rhodesisland/epass-next/src/epnfiles.c) 以完整协议路径登记任务，将文件实际写入 `/root/.epass-upload/part-<16 位随机小写十六进制数>`。不同目录可使用相同的临时名。提交时通过 `renameat` 原子替换目标，改名失败时仍可取消。普通文件写入和 USB 文件传输不经过这层映射。
+Linux [epnfiles](../buildroot-next/board/rhodesisland/epass-next/src/epnfiles.c) 以完整协议路径登记任务，将文件实际写入 `/root/.epass-upload/part-<16 位随机小写十六进制数>`。不同目录可使用相同的临时名。普通文件写入和 USB 文件传输不经过这层映射。
+
+文件管理首次请求通过 EFS1 操作 20 同时创建暂存并绑定目标，操作 21 提交，操作 22 取消。三项都需要配套的 BMC 和 Linux 文件服务。旧设备不支持时，请更新后再上传。新建文件只在原路径仍为空时发布。覆盖时服务先以 `RENAME_NOREPLACE` 移出目标，复核原文件的描述符、状态和写入事件，确认无变化后才以同一标志发布新文件。这几步期间其他程序可能短暂读不到原路径。
+
+出现同名冲突时请刷新后重新确认。若移出后另一个程序占用了文件名，或服务在此时中断，请先检查挂载点下的 `.epass-upload/save-<临时路径末尾的十六进制数>`。上例是 `/root/.epass-upload/save-abcd`。该恢复副本不随未完成的 `part-*` 暂存一起清理，请另存并核对内容后决定是否恢复原名。
 
 暂存目录位于目标挂载点根下。即使同在 NAND 上，`/root`、`/assets`、`/dispimg` 和 `/app` 也是独立绑定挂载，跨挂载点改名会返回 `EXDEV`。例如 `/sd/music/song.mp3` 暂存在 `/sd/.epass-upload/`。服务按挂载 ID 选择位置，无法匹配时拒绝上传。无线目录列表隐藏专用目录，本机文件管理器仍可能显示它。
 
 - 最多同时登记 16 个任务。手机取消或捕获失败时仍主动删除临时路径。没有断线通知时，服务每 10 秒检查一次，回收空闲至少 120 秒的任务。写入和回读均刷新计时，过期后的分块写入返回 `ENOENT`。
-- 正常退出时服务清理在途任务。异常退出或断电后，服务启动、检测到新挂载时只扫描专用目录，只删除符合上述命名的普通文件。请勿在其中保存个人文件。旧版散落在用户目录的 `.epass-upload-*` 不会自动删除。
+- 正常退出时服务清理在途任务。异常退出或断电后，服务启动、检测到新挂载时只扫描专用目录，只删除符合 `part-*` 暂存命名的普通文件。请勿在其中保存个人文件。旧版散落在用户目录的 `.epass-upload-*` 不会自动删除。
 - 在 `buildroot-next/` 执行 `make epass-tools-rebuild` 更新服务产物。工作区根目录执行 `python3 -m unittest discover -s epass_bmc/tests -p 'test_*files.py'` 验证协议和清理逻辑。主机测试将暂存根限定到测试进程的临时工作目录，正式构建的 `--stdio` 禁用上传映射和自动扫描。
 
 ## 纯离线擦身通信
