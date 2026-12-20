@@ -44,6 +44,19 @@ epntool doctor
 
 网页不直接擦写 CH32，首次正常启动时由 srgnboot 按需更新。进入「快速上手」后可结束向导，或切到「管理 APP」再核对 NAND 摘要、BMC、开机图、型号和触控状态。需要强制擦写并回读 CH32 全片时使用下文的 `epntool flash --factory`。详见[网页操作步骤](../devman_web_next/src/manual/03-连接/09-firmware.md#首次刷机)和[首次刷机实现](../devman_web_next/src/device/factory.ts)。
 
+## 擦回空片待刷
+
+**`epntool erase` 不可撤销。** 它清空 D1s NAND 可用块、CH32V006 主 Flash 和 ESP32-C3 NOR，不写任何系统镜像。型号、配置、用户数据和板端配对都会清除，SD 卡、芯片出厂信息和 NAND 坏块标记保留。坏块不保证可擦除，不能将此流程用于安全销毁数据。若希望擦完立即重装，使用下文的 `epntool flash --factory`。
+
+只连接一台 srgncity。可从原生 FEL、配套 USB 救援桥或「管理 APP」开始。若正在「快速上手」，先退出，再在通行证「主菜单 → 设置 → 连接与设备 → USB 模式」选择「管理 APP」。在已配置的构建目录执行，旧构建树先运行 `make srgnboot-rebuild uopbridge-rebuild host-epntool-reinstall`。
+
+```sh
+epntool erase --dry-run
+epntool erase
+```
+
+可用 `--usb-port PORT` 限定物理端口。APP 入口核对平台和架构，FEL 入口需操作者确认是目标板。主机加载由 srgnboot 包单独构建的 `erase-nand.bin` 到 SRAM，按 D1s SID 分批擦除 NAND 并逐页检查空白。通过 uopbridge 清空并回读 CH32 主 Flash 后，最后擦除 ESP NOR，核对整片空白摘要。保持供电，等待原 USB 端口和 SID 重新枚举为 FEL。此时可直接进入[网页端首次刷机](#网页端首次刷机)。[主机流程](../buildroot-next/package/epntool/epntool_erase.py) · [NAND 擦除程序](../buildroot-next/package/srgnboot/erase-nand.c)
+
 ## USB 更新与空白板首刷
 
 ### 型号与平台
