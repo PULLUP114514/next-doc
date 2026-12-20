@@ -18,6 +18,8 @@ APP 管理接口将 D1s SID 的四个小端字格式化为 `EP-` 加 32 位十�
 
 [系统更新](https://epnext.iccmc.cc/system) 可更新 BMC 活动应用槽，支持与 NAND 分区和开机图一起提交。[开机 Logo](https://epnext.iccmc.cc/studio) 可读取首级容量、写入自定义图或恢复默认。网页与 CLI 共享 Buildroot 的 `uopbridge/bridge-srgncity.bin`。网页单独写外设从 FEL 入口偏移 20 进入，组合更新在 Mostima 标志中置位 bit 5，详见[桥描述符和入口](../uopbridge/README.md#单一桥镜像)。
 
+网页端「工具 → 首次刷机」可直接从 FEL 启动，使用线上固件重装并清空系统盘和 BMC，支持填写型号。操作范围与启动复核见[网页端首次刷机](flashing.md#网页端首次刷机)。
+
 ## 设备配网和飞行模式
 
 无线网络页沿用设置菜单的标题、焦点框和六行滚动列表。首行返回设置，默认选中扫描附近网络。网络名和信号强度分列显示，隐藏网络名称和密码使用[侧滑输入法](applications.md#侧滑输入法-epass-ime)。密码默认英文，以星号显示，开放网络留空。使用已保存网络的应用可以在前台复用 STA 租约，应用退出时释放。

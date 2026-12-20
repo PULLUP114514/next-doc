@@ -36,6 +36,14 @@ epntool doctor
 
 刷写前核对板型、物理 USB 端口和当前模式。例如用 `lsusb -t` 确认连接位置，APP 模式下用 `epntool usb devinfo` 查看设备信息。R0.5 和 F1C 的正常 USB 标识可能相同。D1s 原生 FEL 为 `1f3a:efe8`，`xfel version` 可核对 D1/F133。uopbridge 匹配 `1a86:8010` 及序列号 `D1S-C3-0001`，FEL 加载和齿轮救援使用相同标识。刷写器会优先选取已有的 FEL 或 uopbridge，并在模式切换后核对原物理端口。普通串口的 RTS/DTR 不参与复位或启动选择。[探测与目标选择](../buildroot-next/package/epntool/epntool.py) · [桥接识别](../buildroot-next/flasher/flash.py)
 
+## 网页端首次刷机
+
+网页端「工具 → 首次刷机」使用[官方软件源](eppk-repository.md)的首个兼容 srgncity / riscv64 固件。开始前核对 ZIP、发布清单、首级与 BMC 镜像、ESP 分区布局、初始 OTA 槽和开机图。可从 D1s FEL 直接开始，或由已连接的「管理 APP」请求 FEL。原生 FEL 无机型信息，操作者须确认板型。按 D1s SID 绑定后续 DFU、WebUSB 桥和 APP 接口。
+
+确认擦除后 Mostima flags 使用 `0x33`（全速模式 `0x37`），全擦 NAND 后重装三个系统分区。外设桥全擦 ESP NOR，逐项写入并回读引导程序、初始 OTA 数据、型号 NVS、ota_0 和开机图，最后提交并回读分区表。型号留空写入 `ArkEPassNext`。系统盘用户数据、BMC 配置和蓝牙绑定均会清除。普通「系统更新」不使用这条擦除路径。
+
+网页不直接擦写 CH32，首次正常启动时由 srgnboot 按需更新。进入「快速上手」后可结束向导，或切到「管理 APP」再核对 NAND 摘要、BMC、开机图、型号和触控状态。需要强制擦写并回读 CH32 全片时使用下文的 `epntool flash --factory`。详见[网页操作步骤](../devman_web_next/src/manual/03-连接/09-firmware.md#首次刷机)和[首次刷机实现](../devman_web_next/src/device/factory.ts)。
+
 ## USB 更新与空白板首刷
 
 ### 型号与平台
