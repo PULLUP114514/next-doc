@@ -173,6 +173,19 @@ epntool usb exec --shell-timeout 280000 /tmp/ime-mem-check
 
 ## USB 服务恢复与测试
 
+联调「管理 APP」上传时，从工作区根目录进入 `packages/usb_aio_handler/`，按[组件回归说明](../packages/usb_aio_handler/README.md#管理-app-模式的文件上传)运行管道测试。核对已有 `.part` 保持原样、两个编号不能抢占同一目标或暂存、其他目录可并行上传、取消或断开后可重新上传。分别验证同一偏移的分块重发和相邻两个内容相同的分块。
+
+在已配置的 `buildroot-next/` 中，可给本次构建指定包含修复的干净工作副本。覆盖会跳过包内补丁，先确认所需改动都在该版本中。主机和目标包的源码路径应一致，版本都显示为 `custom`。
+
+```sh
+src=$(realpath ../packages/usb_aio_handler)
+make -s -j16 USB_AIO_HANDLER_OVERRIDE_SRCDIR="$src" printvars \
+    VARS='USB_AIO_HANDLER_VERSION HOST_USB_AIO_HANDLER_VERSION USB_AIO_HANDLER_OVERRIDE_SRCDIR HOST_USB_AIO_HANDLER_OVERRIDE_SRCDIR'
+make -j16 USB_AIO_HANDLER_OVERRIDE_SRCDIR="$src" usb_aio_handler-rebuild host-usb_aio_handler-rebuild
+```
+
+实机测试前检查正在运行的 `/proc/<pid>/exe` 和电脑端 `usbaiohost` 的来源。已安装的 USB 组件可能覆盖系统自带版本。`epntool usb hello` 的 `file_put=offset-sha256` 只表示设备支持带偏移上传，仍需核对两端版本和实际使用的上传协议。见[两种 USB 模式](connections.md#usb-管理与无线管理)。
+
 在设备本地运行 `usbaioctl status`。进程退出由 [S99usbaio](../buildroot-next/board/rhodesisland/epass-next/overlay/etc/init.d/S99usbaio) 监管。进程仍在运行时，按 [manager](https://github.com/rhodesepass/usb_aio_handler/blob/8b9a57a941617fa1d27fbb1d282b0b2003da6288/src/manager.c) 返回的状态区分：
 
 - `state=RETRYING func=-` 表示 gadget 初始化失败或 greeter 未能启动。服务按 2、4、8、16、30 秒的间隔重试，之后每 30 秒一次。收到 `menu` 时立即尝试一次，成功后才受理选单请求。
@@ -182,7 +195,7 @@ epntool usb exec --shell-timeout 280000 /tmp/ime-mem-check
 在工作区根目录运行以下主机测试，模拟绑定失败、功能回退失败、重试和主动释放，并用 SIGKILL 终止持有副屏锁的测试子进程。测试替代了 USB 硬件和界面 IPC，实际枚举仍需上板验证。
 
 ```sh
-cd usb_aio_handler
+cd packages/usb_aio_handler
 out=$(mktemp -d)
 cc -D_GNU_SOURCE -Wall -Wextra -Werror -Isrc tests/test_manager.c src/aio_log.c src/ctl_sock.c -o "$out/test_manager" && "$out/test_manager"
 ```
