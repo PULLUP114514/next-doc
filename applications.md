@@ -112,6 +112,14 @@ static bool edit_name(char name[49])
 - 终端接入 `IME_TERMINAL` 时，英文立即发送，拼音只在选词后输出。功能页第 1 段下滑进入方向键、Tab、Esc、Ctrl+C 和 Ctrl+D。libvterm 负责输出编码，本地不维护回显副本。退出输入不会撤销已发出的字符。
 - 副屏接入 `IME_HID` 时，只发送美式键盘可表示的 ASCII 与 Enter、Tab、Backspace。中文组词由对端处理。视频会话切换时关闭输入窗口并清理待发送报告。
 
+### 视频播放器的内存预算
+
+D1s 独立播放器在开播和切换角度时读取 `MemAvailable`，用 [srgnvdec 的 DMA 估算接口](../srgnvdec/include/srgnvdec/stream.h) 合计解码帧、运动矢量表、工作区、压缩数据缓冲和 G2D 旋转输出。界面和音频等预留 4 MiB，渐进播放另留 3 MiB 预读空间。H.265 按最大样本大小加余量分配压缩数据缓冲，每个上限 2 MiB。
+
+[缓冲分配策略](../epass_applications/applications/video_player/src/player/buffers.c) 将旋转输出固定为两帧。Cedrus 解码的 NV12 帧按显示顺序交给 G2D。屏幕读取一帧时，G2D 写入另一帧，DRM 阻塞翻页完成后才能复用旧帧。播放队列只传递下一帧的引用。直接显示时按预算缩减预缓冲和额外解码槽，两条路径都保留码流要求的最低解码槽数。
+
+自动旋转超出预算时尝试直接显示。直接显示仍超出预算时，本地播放提示「内存不足，无法播放此视频」，渐进播放向调用方返回失败。排查时对照播放器日志里的 DMA 估算、可用内存和实际槽数。
+
 ### 向视频播放器传递渐进式 MP4
 
 应用通过运行目录清单定位选中的 video_player。先用 memfd 写入完整 MP4 索引、mdat 头和首批媒体数据。交还显示后以 `video_player --stream-v1 DATA_FD CTRL_FD` 启动子进程，两个参数都是跨 exec 保留的文件描述符。DATA_FD 为按媒体长度设置的稀疏文件，CTRL_FD 是 [epass_stream_t](https://github.com/rhodesepass/epass-applications/blob/522369ce2dc1a692a7bbb6ee767cbb5c3aaac053/applications/common/app/epass/stream.h) 的共享映射。父进程继续收流，子进程负责 DRM、按键、硬件解码和 PCM。
